@@ -25,6 +25,9 @@ logging = ["structlog>=25.5,<27"]
 [project.urls]
 Repository = "https://github.com/mathisarends/canon"
 
+[project.scripts]
+canon = "canon.cli:main"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/canon"]
 

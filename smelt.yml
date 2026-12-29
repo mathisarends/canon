@@ -6,7 +6,7 @@ project:
   test_roots: [tests]
 architecture:
   optional_imports:
-    default_entries: [canon]
+    default_entries: [canon, canon.cli, canon.__main__]
     extras:
       fastapi: {imports: [fastapi, starlette, uvicorn]}
       database: {imports: [sqlalchemy]}
@@ -71,6 +71,10 @@ architecture:
       modules: [canon.contracts]
       may_depend_on: [model, methods, wiring, composition]
       third_party: {allow: [pydantic]}
+    cli:
+      modules: [canon.cli, canon.__main__]
+      may_depend_on: [model, methods, wiring, composition, contracts, http, mcp]
+      third_party: {allow: [pydantic, uvicorn]}
     facade:
       modules: [canon]
       may_depend_on: [model, methods, wiring, composition]
