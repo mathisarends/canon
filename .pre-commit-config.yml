@@ -40,10 +40,10 @@ repos:
         entry: pnpm run typecheck
         language: system
         pass_filenames: false
-        files: '^(src/canon/generation/typescript/.*\.ts|tsconfig\.json)$'
+        files: '^(canon/generation/typescript/.*\.ts|tsconfig\.json)$'
       - id: prettier
         name: Prettier
         entry: pnpm run format:check
         language: system
         pass_filenames: false
-        files: '^(src/canon/generation/typescript/.*\.ts|tests/typescript/.*\.[jt]s)$'
+        files: '^(canon/generation/typescript/.*\.ts|tests/typescript/.*\.[jt]s)$'

@@ -5,16 +5,16 @@ from uuid import UUID
 
 import httpx
 import pytest
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from canon.testing import instance
 from examples.browserplane import api, browser, runner, scheduler
 from examples.browserplane.domain import RunStatus, SubmitRunCommand
 from examples.browserplane.queue import RunQueue
 from examples.browserplane.service import AgentRunService
 from examples.browserplane.settings import RunSettings
 from examples.browserplane.storage import Run
-from sqlalchemy import update
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-
-from canon.testing import instance
 from tests.fixtures.live import serve
 
 

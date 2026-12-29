@@ -2,12 +2,12 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
-from examples.browserplane.api import app
-from examples.browserplane.settings import RunSettings
 from fastapi.testclient import TestClient
 
 from canon.integrations.fastapi import create_app
 from canon.testing import instance
+from examples.browserplane.api import app
+from examples.browserplane.settings import RunSettings
 
 
 @pytest.fixture

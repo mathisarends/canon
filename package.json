@@ -8,10 +8,10 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "format": "prettier --write src/canon/generation/typescript tests/typescript",
-    "format:check": "prettier --check src/canon/generation/typescript tests/typescript",
+    "format": "prettier --write canon/generation/typescript tests/typescript",
+    "format:check": "prettier --check canon/generation/typescript tests/typescript",
     "test": "pnpm run test:runtime && uv run --frozen python -m tests.consumers",
-    "test:runtime": "tsc --outDir dist --rootDir src/canon/generation/typescript && node --test tests/typescript/runtime.test.js"
+    "test:runtime": "tsc --outDir dist --rootDir canon/generation/typescript && node --test tests/typescript/runtime.test.js"
   },
   "devDependencies": {
     "typescript": "6.0.3",
