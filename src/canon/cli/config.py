@@ -32,7 +32,16 @@ class Config(BaseModel):
         if path is None and not source.is_file():
             return cls()
         with source.open("rb") as file:
-            return cls.model_validate(tomllib.load(file))
+            config = cls.model_validate(tomllib.load(file))
+        directory = source.parent
+        targets = {
+            name: target.model_copy(update={"output": directory / target.output})
+            for name, target in config.generate.items()
+        }
+        paths = {target.output.resolve() for target in targets.values()}
+        if len(paths) != len(targets):
+            raise DefinitionError("SDK targets must use separate output directories")
+        return config.model_copy(update={"generate": targets})
 
     def resolve(self, target: str | None) -> str:
         if target is None:

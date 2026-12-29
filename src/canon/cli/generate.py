@@ -12,6 +12,9 @@ def generate_clients(config: Config, options: argparse.Namespace) -> int:
     targets = _targets(config, options)
     offline = None
     if options.contract is not None:
+        applications = {config.resolve(item.app) for item in targets}
+        if len(applications) > 1:
+            raise DefinitionError("Select one application for offline generation")
         offline = Manifest.model_validate_json(options.contract.read_bytes())
     changed: list[Path] = []
     for target in targets:
