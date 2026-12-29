@@ -55,8 +55,22 @@ async def test_generated_client_against_asgi(
         assert start.worker_id == 42
         assert finish.item_count == 5
         assert finish.result_name == "final"
+        payload = {
+            "panels": [{"panel_id": 1, "zoom": 1.25, "future": None}],
+            "schemaVersion": 2,
+            "schema_version": "extension",
+            "metadata": {"custom_key": [True, "value"]},
+        }
+        layout = sdk.models.Layout.model_validate(payload)
+        saved = await projects.save_layout(layout=layout)
+        assert saved.schemaVersion == 2
+        assert saved.model_dump(mode="json", by_alias=True) == payload
         assert await projects.upload(file=b"\xff\x00") == 2
         assert await projects.file() == b"\xff\x00"
+        async with projects.stream_file() as response:
+            assert response.headers["content-type"] == "application/octet-stream"
+            assert await response.aread() == b"\xff\x00"
+        assert response.is_closed
         assert await projects.list() == []
         assert not hasattr(projects, "secret_tool")
 

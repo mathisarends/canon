@@ -132,21 +132,15 @@ def _method(action: Action) -> list[str]:
     params = _params(action)
     route = action.binding
     path = repr(route.path)
+    if action.stream_download:
+        return [
+            f"    def {signature} -> AbstractAsyncContextManager[httpx.Response]:",
+            f"        return self._transport.stream({route.verb!r}, {path}, "
+            f"{params}, options=options)",
+        ]
     match action.method.kind:
         case Kind.STREAM:
-            if route.session:
-                return [
-                    f"    def {signature} -> AbstractAsyncContextManager["
-                    f"AsyncIterator[{result}]]:",
-                    "        return self._session.stream("
-                    f"{action.method.name!r}, {params}, {adapter}, options=options)",
-                ]
-            body = _stream(action, params)
-            return [
-                f"    async def {signature} -> AsyncIterator[{result}]:",
-                f"        async for item in {body}:",
-                f"            yield {adapter}.validate_python(item)",
-            ]
+            return _stream_method(action, signature, params)
         case Kind.CHANNEL:
             incoming = annotation(action.method.incoming or {})
             return [
@@ -173,6 +167,24 @@ def _method(action: Action) -> list[str]:
             ]
 
 
+def _stream_method(action: Action, signature: str, params: str) -> list[str]:
+    result = annotation(action.method.output)
+    adapter = f"TypeAdapter[{result}]({result})"
+    if action.binding.session:
+        return [
+            f"    def {signature} -> AbstractAsyncContextManager["
+            f"AsyncIterator[{result}]]:",
+            "        return self._session.stream("
+            f"{action.method.name!r}, {params}, {adapter}, options=options)",
+        ]
+    body = _stream(action, params)
+    return [
+        f"    async def {signature} -> AsyncIterator[{result}]:",
+        f"        async for item in {body}:",
+        f"            yield {adapter}.validate_python(item)",
+    ]
+
+
 def _parameter(field: Field) -> str:
     name = python_name(field.name)
     hint = annotation(field.value)
@@ -192,10 +204,9 @@ def _request(action: Action, params: str) -> str:
             f"self._sockets.request({route.path!r},"
             f"{action.method.name!r},{params},options=options)"
         )
-    binary = action.method.output.get("format") == "binary"
     return (
         f"self._transport.request({route.verb!r}, {route.path!r}, "
-        f"{params}, options=options, binary={binary})"
+        f"{params}, options=options, binary={action.binary_download})"
     )
 
 

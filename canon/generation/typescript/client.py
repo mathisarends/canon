@@ -103,11 +103,13 @@ def _invoke(action: Action) -> str:
     if action.binding.transport == "ws":
         target = "stream" if method.kind == Kind.STREAM else "request"
         name = json.dumps(method.name)
-        if action.binding.session:
-            return f"session.{target}({name}, {params}, options, {decoder})"
-        return f"sockets.{target}({path}, {name}, {params}, options, {decoder})"
+        receiver = "session" if action.binding.session else "sockets"
+        args = name if action.binding.session else f"{path}, {name}"
+        return f"{receiver}.{target}({args}, {params}, options, {decoder})"
     if method.kind == Kind.STREAM:
         return f"http.events({path}, {params}, options, {decoder})"
     verb = json.dumps(action.binding.verb)
-    binary = ", true" if method.output.get("format") == "binary" else ""
+    if action.stream_download:
+        return f"http.stream({verb}, {path}, {params}, options)"
+    binary = ", true" if action.binary_download else ""
     return f"http.request({verb}, {path}, {params}, options, {decoder}{binary})"

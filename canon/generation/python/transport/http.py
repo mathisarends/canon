@@ -61,8 +61,7 @@ class Transport:
         options: RequestOptions,
         binary: bool = False,
     ) -> Any:
-        request = _Request(verb, path, params, options)
-        async with self._send(request) as response:
+        async with self.stream(verb, path, params, options=options) as response:
             data = await response.aread()
             if binary:
                 return data
@@ -71,8 +70,7 @@ class Transport:
     async def events(
         self, path: str, params: Params, *, options: RequestOptions
     ) -> AsyncIterator[JsonValue]:
-        request = _Request("GET", path, params, options)
-        async with self._send(request) as response:
+        async with self.stream("GET", path, params, options=options) as response:
             event = "message"
             lines: list[str] = []
             async for line in response.aiter_lines():
@@ -92,8 +90,11 @@ class Transport:
         raise InterruptedStreamError("Stream closed without a terminal event")
 
     @asynccontextmanager
-    async def _send(self, request: _Request) -> AsyncGenerator[httpx.Response, None]:
-        duration = request.options.timeout
+    async def stream(
+        self, verb: str, path: str, params: Params, *, options: RequestOptions
+    ) -> AsyncGenerator[httpx.Response, None]:
+        request = _Request(verb, path, params, options)
+        duration = options.timeout
         seconds = duration.total_seconds() if duration is not None else None
         async with asyncio.timeout(seconds), self._response(request) as response:
             yield response

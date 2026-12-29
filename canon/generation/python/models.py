@@ -3,7 +3,7 @@ from typing import Any, cast
 from pydantic.json_schema import JsonSchemaValue
 
 from canon.generation.names import identifier, pascal, python_name
-from canon.generation.plan import SDK
+from canon.generation.plan import SDK, allows_extra_fields
 from canon.model import DefinitionError
 
 _IMPORTS = """from __future__ import annotations
@@ -130,12 +130,14 @@ def _collection(shape: JsonSchemaValue, prefix: str) -> str:
 
 
 def _model(name: str, shape: JsonSchemaValue) -> list[str]:
+    extensible = allows_extra_fields(shape)
+    extra = ', extra="allow"' if extensible else ""
     lines = [
         f"class {name}(BaseModel):",
-        "    model_config = ConfigDict(populate_by_name=True)",
+        f"    model_config = ConfigDict(populate_by_name=True{extra})",
     ]
     for key, field in shape["properties"].items():
-        python = python_name(key)
+        python = identifier(key) if extensible else python_name(key)
         if python.startswith("model_") or hasattr(object, python):
             python += "_"
         hint = annotation(field, prefix="")

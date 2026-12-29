@@ -59,8 +59,26 @@ for await (const event of projects.changes()) {
   seen++;
 }
 equal(seen, 2);
+const layout = await projects.saveLayout({
+  layout: {
+    panels: [{ panel_id: 1, panelId: "extension", zoom: 1.25, future: null }],
+    schemaVersion: 2,
+    custom_key: "preserved",
+  },
+});
+equal(layout.panels[0]?.panel_id, 1);
+equal(layout.panels[0]?.panelId, "extension");
+equal(layout.panels[0]?.zoom, 1.25);
+equal(layout.panels[0]?.future, null);
+equal(layout.schemaVersion, 2);
+equal(layout.custom_key, "preserved");
+
 const file = await projects.file();
 equal(file.size, 2);
+const response: Response = await projects.streamFile();
+equal(response.bodyUsed, false);
+equal(response.headers.get("content-type"), "application/octet-stream");
+equal((await response.bytes()).join(","), "255,0");
 equal(await projects.upload({ file }), 2);
 equal(await projects.count(), 2);
 equal(await projects.count({ limit: 7 }), 7);
