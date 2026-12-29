@@ -1,0 +1,119 @@
+from collections.abc import AsyncGenerator, Callable
+from contextlib import AsyncExitStack, asynccontextmanager
+from inspect import Parameter, Signature
+from typing import Any
+
+from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from canon.application import Application, Runtime
+from canon.declarations import Kind
+from canon.errors import Failure
+from canon.execution import Call
+from canon.execution.wire import credentials, internal_error, invalid_input
+from canon.integrations.fastapi.events import Events
+from canon.integrations.fastapi.problems import response, responses
+from canon.integrations.http import Endpoint
+from canon.logging import log_context
+from canon.methods import Method
+from canon.model import DefinitionError
+
+__all__ = ["create_app"]
+
+
+def create_app(app: Application, *, workers: bool = True) -> FastAPI:
+    plan = app.plan
+
+    @asynccontextmanager
+    async def lifespan(api: FastAPI) -> AsyncGenerator[None, None]:
+        async with app.open() as runtime, AsyncExitStack() as stack:
+            if workers:
+                await stack.enter_async_context(runtime.workers())
+            api.state.canon = runtime
+            try:
+                yield
+            finally:
+                del api.state.canon
+
+    api = FastAPI(
+        title=plan.info.name, version=plan.info.version or "1", lifespan=lifespan
+    )
+    api.add_exception_handler(RequestValidationError, _validation_error)
+    for method in plan.methods:
+        for binding in method.bindings:
+            if isinstance(binding, Endpoint):
+                _register(api, method, binding)
+    return api
+
+
+async def _validation_error(_request: Request, _exc: Exception) -> JSONResponse:
+    return response(invalid_input())
+
+
+def _register(api: FastAPI, method: Method, binding: Endpoint) -> None:
+    result = method.output
+    stream = method.kind == Kind.STREAM
+    if stream or (isinstance(result, type) and issubclass(result, Response)):
+        result = None
+    if binding.status_code in {204, 304}:
+        if result is not type(None):
+            raise DefinitionError(
+                f"Expected None for {binding.status_code}: {method.name}"
+            )
+        result = None
+    docs = responses(method)
+    if stream:
+        docs[200] = {"content": {"text/event-stream": {"schema": {"type": "string"}}}}
+    api.add_api_route(
+        binding.path,
+        _endpoint(method, binding),
+        methods=[binding.verb],
+        response_model=result,
+        status_code=binding.status_code,
+        operation_id=method.name,
+        responses=docs,
+        deprecated=method.contract.deprecated,
+        name=method.name,
+    )
+
+
+def _endpoint(method: Method, binding: Endpoint) -> Callable[..., Any]:
+    async def dispatch(
+        *, _canon_request: Request, _canon_response: Response, **values: Any
+    ) -> Any:
+        request = _canon_request
+        outgoing = _canon_response
+        runtime: Runtime = request.app.state.canon
+        context: dict[type, object] = dict(
+            credentials(request.headers.get("authorization"))
+        )
+        context.update({Request: request, Response: outgoing})
+        call = Call(
+            runtime, method, values, context=context, transport=binding.transport
+        )
+        if binding.kind == Kind.STREAM:
+            return Events(call)
+        with log_context(request_id=request.headers.get("x-request-id")):
+            return await _result(call)
+
+    extra = (
+        Parameter("_canon_request", Parameter.KEYWORD_ONLY, annotation=Request),
+        Parameter("_canon_response", Parameter.KEYWORD_ONLY, annotation=Response),
+    )
+    vars(dispatch)["__signature__"] = Signature((*method.parameters, *extra))
+    return dispatch
+
+
+async def _result(call: Call) -> Any:
+    try:
+        if isinstance(call.method.output, type) and issubclass(
+            call.method.output, Response
+        ):
+            async with call.open() as value:
+                return value
+        return await call.result()
+    except Failure as failure:
+        return response(failure.problem)
+    except Exception:  # noqa: BLE001 -- Unexpected application failures expose no private details.
+        return response(internal_error())

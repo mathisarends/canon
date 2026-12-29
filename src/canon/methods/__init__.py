@@ -53,6 +53,7 @@ class Method:
 
 def methods(features: Iterable[type[Feature]]) -> tuple[Method, ...]:
     found: dict[str, Method] = {}
+    routes: set[str] = set()
     for feature in features:
         for fn in functions(feature):
             spec = declared(fn)
@@ -64,6 +65,12 @@ def methods(features: Iterable[type[Feature]]) -> tuple[Method, ...]:
             method = _compile(handler(feature, fn), spec, endpoints)
             if method.name in found:
                 raise DefinitionError(f"Duplicate method {method.name}")
+            inputs = tuple(param.name for param in method.parameters)
+            for binding in method.bindings:
+                route = binding.route(method.name, inputs)
+                if route in routes:
+                    raise DefinitionError(f"Duplicate binding {route}")
+                routes.add(route)
             found[method.name] = method
     return tuple(found.values())
 

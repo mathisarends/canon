@@ -35,6 +35,10 @@ architecture:
     integrations:
       modules: [canon.integrations]
       may_depend_on: [model, methods, wiring, workers]
+    http:
+      modules: [canon.integrations.http, canon.integrations.fastapi]
+      may_depend_on: [model, methods, wiring, composition, workers, execution]
+      third_party: {allow: [fastapi, starlette, pydantic, dishka]}
     database:
       modules: [canon.integrations.database]
       may_depend_on: [model, wiring]
@@ -56,6 +60,7 @@ architecture:
       may_depend_on: [model, methods, wiring, composition]
 style:
   imports: {style: absolute}
+  third_party_reexports: [fastapi, starlette]
   errors: {base: canon.model.CanonError, allow: [TypeError, ValueError]}
 docs:
   markdown: [README.md, "docs/**/*.md", "examples/**/README.md"]

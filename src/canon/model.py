@@ -1,5 +1,10 @@
 import inspect
 import re
+import sys
+from types import SimpleNamespace
+
+if sys.version_info >= (3, 14):
+    import annotationlib
 from collections.abc import Callable
 from typing import Any, get_type_hints
 
@@ -19,10 +24,20 @@ def snake_case(name: str) -> str:
 
 def signature(fn: Callable[..., Any]) -> inspect.Signature:
     try:
-        hints = get_type_hints(fn, include_extras=True)
+        try:
+            hints = get_type_hints(fn, include_extras=True)
+            source = inspect.signature(fn)
+        except TypeError:
+            if sys.version_info < (3, 14) or not inspect.isfunction(fn):
+                raise
+            source = inspect.signature(
+                fn, annotation_format=annotationlib.Format.STRING
+            )
+            raw = annotationlib.get_annotations(fn, format=annotationlib.Format.STRING)
+            holder = SimpleNamespace(__annotations__=raw)
+            hints = get_type_hints(holder, globalns=fn.__globals__, include_extras=True)
     except (NameError, TypeError) as error:
         raise DefinitionError(f"Cannot resolve {fn}: {error}") from error
-    source = inspect.signature(fn)
     params = [
         param.replace(annotation=hints.get(name, param.annotation))
         for name, param in source.parameters.items()
