@@ -16,7 +16,7 @@ from canon.observation import Observer, resolved
 @dataclass(frozen=True, slots=True)
 class ApplicationInfo:
     name: str
-    version: str | None
+    version: str | None = None
 
 
 class Shutdown:

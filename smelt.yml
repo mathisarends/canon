@@ -67,6 +67,10 @@ architecture:
       modules: [canon.execution]
       may_depend_on: [model, methods, wiring, composition]
       third_party: {allow: [dishka, pydantic]}
+    contracts:
+      modules: [canon.contracts]
+      may_depend_on: [model, methods, wiring, composition]
+      third_party: {allow: [pydantic]}
     facade:
       modules: [canon]
       may_depend_on: [model, methods, wiring, composition]

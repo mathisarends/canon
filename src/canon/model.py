@@ -1,12 +1,12 @@
 import inspect
 import re
 import sys
+from collections.abc import Callable
 from types import SimpleNamespace
+from typing import Any, get_type_hints
 
 if sys.version_info >= (3, 14):
     import annotationlib
-from collections.abc import Callable
-from typing import Any, get_type_hints
 
 
 class CanonError(Exception):
