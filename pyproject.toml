@@ -18,12 +18,17 @@ dependencies = [
 [project.optional-dependencies]
 fastapi = ["fastapi>=0.165,<1", "uvicorn>=0.53,<1", "websockets>=15", "python-multipart>=0.0.20,<1"]
 database = ["sqlalchemy[asyncio]>=2.0.38,<3"]
+httpx = ["httpx>=0.28,<1"]
 mcp = ["fastmcp-slim[server]>=4.2,<5"]
 telemetry = ["opentelemetry-api>=1.40,<2"]
 logging = ["structlog>=25.5,<27"]
+codegen = ["ruff==0.17.4"]
 
 [project.urls]
 Repository = "https://github.com/mathisarends/canon"
+
+[project.scripts]
+canon = "canon.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/canon"]
@@ -54,6 +59,9 @@ target-version = "py312"
 [tool.ruff.lint]
 extend-select = ["PGH003", "TID252"]
 
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["canon.inject", "canon.injection.inject"]
+
 [tool.pyright]
 include = ["src", "tests", "examples"]
 venvPath = "."
@@ -72,6 +80,7 @@ error-on-warning = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 addopts = ["--strict-config", "--strict-markers", "--import-mode=importlib"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

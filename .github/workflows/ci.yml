@@ -12,6 +12,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run format:check
+      - run: pnpm run test:runtime
       - run: uv sync --locked --all-extras
       - run: uv run --frozen smelt policy check --active
       - run: uv run --frozen smelt check
@@ -19,8 +23,11 @@ jobs:
       - run: uv run --frozen ruff format --check
       - run: uv run --frozen ty check
       - run: uv run --frozen pyright
+      - run: uv run --frozen canon check --require-complete
+      - run: uv run --frozen python -m tests.consumers
+      - run: uv run --frozen canon export api -o build/canon.json
       - run: uv build
-      - run: uv run --isolated --no-project --with dist/*.whl python -I -c "import canon"
+      - run: uv run --isolated --no-project --with dist/*.whl python -I tests/installed.py build/canon.json
 
   tests:
     runs-on: ubuntu-latest

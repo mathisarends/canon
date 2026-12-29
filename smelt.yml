@@ -1,12 +1,110 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.40.0/docs/schema/smelt.schema.json
 version: 5
 extends: [.smelt/base.yml]
 project:
-  source_roots: [src]
-  root_packages: [canon]
+  source_roots: [src, .]
+  root_packages: [canon, examples]
   test_roots: [tests]
 architecture:
+  optional_imports:
+    default_entries: [canon, canon.cli, canon.__main__]
+    extras:
+      fastapi: {imports: [fastapi, starlette, uvicorn]}
+      database: {imports: [sqlalchemy]}
+      httpx: {imports: [httpx]}
+      mcp: {imports: [fastmcp, mcp]}
+      telemetry: {imports: [opentelemetry]}
+      logging: {imports: [structlog]}
+  composition_root: [examples.browserplane.api, examples.browserplane.runner, examples.browserplane.browser, examples.browserplane.scheduler]
   layers:
+    browserplane:
+      modules: [examples]
+      may_depend_on: [facade, integrations, http, sockets, database, http_client, logging, telemetry, model]
+      third_party: {allow: [dishka, sqlalchemy, pydantic, pydantic_settings, httpx]}
+    model:
+      modules: [canon.model, canon.injection, canon.errors, canon.access, canon.declarations, canon.channels, canon.observation, canon.logging]
+      third_party: {allow: [pydantic]}
+    methods:
+      modules: [canon.methods]
+      may_depend_on: [model]
+    wiring:
+      modules: [canon.di, canon.testing, canon.lifecycle]
+      may_depend_on: [model, methods]
+      third_party: {allow: [dishka, pydantic]}
+    composition:
+      modules: [canon.application]
+      may_depend_on: [model, methods, wiring, workers]
+      third_party: {allow: [dishka]}
+    workers:
+      modules: [canon.workers]
+      may_depend_on: [model, methods, wiring]
+      third_party: {allow: [dishka]}
+    integrations:
+      modules: [canon.integrations]
+      may_depend_on: [model, methods, wiring, workers]
+    http:
+      modules: [canon.integrations.http, canon.integrations.fastapi]
+      may_depend_on: [model, methods, wiring, composition, workers, execution, sockets, webrtc, integrations]
+      third_party: {allow: [fastapi, starlette, pydantic, dishka]}
+    sockets:
+      modules: [canon.integrations.ws]
+      may_depend_on: [model, methods, wiring, composition, execution, integrations]
+      third_party: {allow: [fastapi, starlette, pydantic, dishka]}
+    webrtc:
+      modules: [canon.integrations.webrtc]
+      may_depend_on: [model, methods, wiring, composition, execution, sockets, integrations]
+      third_party: {allow: [fastapi, starlette, pydantic, dishka]}
+    mcp:
+      modules: [canon.integrations.mcp]
+      may_depend_on: [model, methods, wiring, composition, execution, workers]
+      third_party: {allow: [fastmcp, mcp, pydantic]}
+    database:
+      modules: [canon.integrations.database, canon.integrations.sql]
+      may_depend_on: [model, wiring]
+      third_party: {allow: [dishka, sqlalchemy]}
+    http_client:
+      modules: [canon.integrations.httpx]
+      may_depend_on: [model, wiring]
+      third_party: {allow: [httpx, dishka]}
+    logging:
+      modules: [canon.integrations.logging]
+      may_depend_on: [model, wiring]
+      third_party: {allow: [dishka, pydantic, structlog]}
+    telemetry:
+      modules: [canon.integrations.telemetry]
+      may_depend_on: [model, wiring]
+      third_party: {allow: [dishka, opentelemetry]}
+    execution:
+      modules: [canon.execution]
+      may_depend_on: [model, methods, wiring, composition]
+      third_party: {allow: [dishka, pydantic]}
+    contracts:
+      modules: [canon.contracts]
+      may_depend_on: [model, methods, wiring, composition]
+      third_party: {allow: [pydantic]}
+    cli:
+      modules: [canon.cli, canon.__main__]
+      may_depend_on: [model, methods, wiring, composition, contracts, http, mcp, analysis, generation]
+      third_party: {allow: [pydantic, uvicorn]}
+    analysis:
+      modules: [canon.checks]
+      may_depend_on: [model, methods, composition]
+    generation:
+      modules: [canon.generation]
+      may_depend_on: [model, contracts]
+      third_party: {allow: [pydantic]}
+    python_transport:
+      modules: [canon.generation.python.transport]
+      third_party: {allow: [httpx, websockets, pydantic, pydantic_core]}
     facade:
       modules: [canon]
+      may_depend_on: [model, methods, wiring, composition]
 style:
-  imports: {style: absolute}
+  third_party_reexports: [fastapi, starlette]
+  errors: {base: canon.model.CanonError, allow: [TypeError, ValueError]}
+docs:
+  markdown: [README.md, "docs/**/*.md", "examples/**/README.md"]
+  budgets:
+    README.md: 600
+    "docs/**/*.md": 900
+    "examples/**/README.md": 600

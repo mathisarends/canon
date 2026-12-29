@@ -1,0 +1,138 @@
+# Transport bindings
+
+The FastAPI adapter serves HTTP, SSE, WebSocket and WebRTC bindings. Assemble
+an ASGI application with `create_app(app)` or run `canon serve module:app`.
+Create a separate FastMCP server for MCP tools.
+
+```python
+from canon import Application, Feature, public
+from canon.integrations import http, mcp, ws
+from canon.integrations.fastapi import create_app
+
+
+class Projects(Feature, requires=public):
+    @http.get("/projects/{project_id}")
+    @ws.method()
+    @mcp.tool(description="Get a project by ID.")
+    async def get(self, project_id: int) -> int:
+        return project_id
+
+
+app = Application(Projects)
+api = create_app(app)
+server = mcp.create_server(app)
+```
+
+Use `server.run()` with the native FastMCP transport of your choice. Each
+adapter instance enters its own runtime. Avoid registering the same worker
+in several processes unless it is designed for concurrent execution.
+
+## HTTP and events
+
+FastAPI infers path parameters from braces, simple query values from annotations
+and JSON bodies from Pydantic models. Use `Annotated` with `Query`, `Header`,
+`Cookie` or `Body` for explicit placement. `http.Upload` and `http.Download`
+cover file transfers. `response: http.Response = inject()` lets an HTTP-only
+handler set response headers.
+
+```python
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+
+from canon import event
+
+
+@event("progress")
+@dataclass(frozen=True)
+class Progress:
+    completed: int
+
+
+class Runs(Feature, requires=public):
+    @http.sse("/runs/{run_id}/events")
+    @ws.stream()
+    async def events(self, run_id: int) -> AsyncIterator[Progress]:
+        yield Progress(1)
+        yield Progress(2)
+```
+
+SSE emits JSON in `data:` lines. The default event name is `message`.
+A normal stream emits `end`. A failure during streaming emits `error` with
+the public problem. Closing a stream stops observation. Use an explicit
+operation to cancel durable work.
+
+## WebSockets
+
+Send a JSON-RPC request to `/ws`. Each request has an independent scope.
+Use distinct IDs for concurrent calls.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"projects.get","params":{"project_id":42}}
+```
+
+A response contains `result` or `error`. For streams, `$/event` notifications
+carry `params.id`, `params.event` and `params.data`, followed by a terminal
+result. Send `$/cancel` with `params.id` to cancel an active request.
+Authentication may be cached on the connection. Permissions run on each call.
+Inject `ws.Connection` for socket metadata and `await connection.revoke()`.
+
+For an independent duplex protocol, bind a dedicated path. The channel's first
+type is inbound and its second type is outbound from the server's perspective.
+
+```python
+from canon import Channel
+
+
+class Terminal(Feature, requires=public):
+    @ws.connect("/terminal")
+    async def connect(self, channel: Channel[int, str]) -> None:
+        async for message in channel:
+            await channel.send(str(message))
+```
+
+## WebRTC
+
+```python
+from canon import inject
+from canon.integrations import webrtc
+from canon.integrations.webrtc import Peer
+
+
+class Sessions(Feature, requires=SessionAccess.live):
+    relay = inject(VideoRelay)
+
+    @webrtc.connect("/sessions/{session_id}/video", video=webrtc.Send())
+    async def video(self, session_id: int) -> AsyncIterator[Peer]:
+        async with self.relay.connect(session_id) as peer:
+            yield peer
+```
+
+The application owns the media engine and peer cleanup. Implement
+`set_remote_description`, `add_ice_candidate` and `events`. The browser
+offers by default. Use `offerer=webrtc.Offerer.PEER` to reverse negotiation.
+Configure `webrtc.WebRTC` with a connection timeout and static or per-connection
+ICE servers. Use `inject(Settings).connection_timeout` for a value supplied at
+startup. Canon resolves an ICE factory after authorization. Any gate resources
+it injects must be available on every peer connection.
+The signaling subprotocol is `canon.webrtc.v1`.
+
+## Protocol tests
+
+Use the native FastAPI test client to open the connection. For sequential
+requests, pass method references to the RPC helper. It checks response IDs,
+decodes typed results and raises `canon.errors.Failure` for a public problem.
+
+```python
+from fastapi.testclient import TestClient
+
+from canon.integrations.ws.testing import RpcClient
+
+with TestClient(api) as client, client.websocket_connect("/ws") as socket:
+    rpc = RpcClient(app, socket)
+    assert rpc.call(Projects.get, project_id=42) == 42
+```
+
+For WebRTC, yield a `canon.integrations.webrtc.testing.MemoryPeer` in the
+handler. Read `await peer.received.get()` and send a reply with
+`await peer.outgoing.put(Answer(sdp="demo"))` on the same event loop.
+See the [protocol tests](../tests/test_protocol_testing.py).

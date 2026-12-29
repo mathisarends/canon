@@ -1,0 +1,5 @@
+[applications]
+api = "examples.browserplane.api:app"
+runner = "examples.browserplane.runner:app"
+scheduler = "examples.browserplane.scheduler:app"
+browser = "examples.browserplane.browser:app"
