@@ -50,8 +50,8 @@ class PrivateService:
 class Projects(Feature, name="workspace.projects", requires=public):
     service = inject(PrivateService)
 
-    @http.post("/projects/{owner_id}")
     @ws.method()
+    @http.post("/projects/{owner_id}")
     @mcp.tool(description="Create a project.")
     @contract(raises=[Conflict(LimitReached, data=Limit)])
     def create(
@@ -108,7 +108,7 @@ def test_manifest_round_trip_is_static_and_private() -> None:
     ]
     assert create.inputs[2].wire_name == "trace-key"
     assert not create.inputs[-1].required
-    assert [item.transport for item in create.bindings] == ["http", "ws", "mcp"]
+    assert [item.transport for item in create.bindings] == ["ws", "http", "mcp"]
     assert create.bindings[-1].name == create.name
     assert create.errors[0].data == {"$ref": "#/schemas/Limit"}
     assert create.output == {"$ref": "#/schemas/Project"}

@@ -72,16 +72,19 @@ class SDK:
         self.schemas = manifest.schemas
         self.root = Namespace("")
         self.errors: dict[str, ErrorSpec] = {}
-        self.sockets = False
+        self.transports: set[str] = set()
         self._collect(manifest)
+
+    @property
+    def sockets(self) -> bool:
+        return bool(self.transports.intersection({"ws", "webrtc"}))
 
     def _collect(self, manifest: Manifest) -> None:
         for operation in manifest.methods:
             binding = _select(operation)
             if binding is None:
                 continue
-            if binding.transport in {"ws", "webrtc"}:
-                self.sockets = True
+            self.transports.add(binding.transport)
             fields = _fields(operation, manifest)
             self.root.add(Action(operation, binding, fields))
             for error in operation.errors:

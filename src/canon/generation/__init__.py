@@ -6,6 +6,7 @@ from canon.model import DefinitionError
 
 from .plan import SDK
 from .python import python_files
+from .typescript import typescript_files
 
 __all__ = ["generate"]
 
@@ -24,9 +25,13 @@ def generate(
     check: bool = False,
 ) -> Result:
     sdk = SDK(manifest)
-    if language != "python":
-        raise DefinitionError(f"Unknown SDK language {language}")
-    assets = python_files(sdk, standalone=standalone)
+    match language:
+        case "python":
+            assets = python_files(sdk, standalone=standalone)
+        case "typescript":
+            assets = typescript_files(sdk, standalone=standalone)
+        case _:
+            raise DefinitionError(f"Unknown SDK language {language}")
     changed: list[Path] = []
     for name, content in assets.items():
         path = output / name

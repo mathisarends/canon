@@ -1,3 +1,4 @@
+import asyncio
 import json
 import shutil
 import subprocess
@@ -7,6 +8,7 @@ from pathlib import Path
 
 from canon.contracts import export
 from canon.generation import generate
+from tests.fixtures.live import serve
 from tests.fixtures.sdk import app
 
 _USAGE = """
@@ -56,9 +58,36 @@ def check_python(target: Path) -> None:
     subprocess.run([pyright, "--project", "."], cwd=target, check=True)
 
 
+def check_typescript(target: Path) -> None:
+    generate(export(app), target, language="typescript", standalone=True)
+    source = Path(__file__).parent / "typescript" / "consumer.ts"
+    shutil.copyfile(source, target / "src" / source.name)
+    node = shutil.which("node")
+    if not node:
+        raise RuntimeError("Node is required for the browser SDK test")
+    compiler = Path("node_modules/typescript/bin/tsc").resolve()
+    subprocess.run([node, str(compiler), "--project", str(target)], check=True)
+    asyncio.run(_live_client(target, node))
+
+
+async def _live_client(target: Path, node: str) -> None:
+    async with serve(app) as base_url:
+        client = await asyncio.create_subprocess_exec(
+            node, str(target / "dist" / "consumer.js"), base_url
+        )
+        try:
+            async with asyncio.timeout(30):
+                assert await client.wait() == 0
+        finally:
+            if client.returncode is None:
+                client.kill()
+                await client.wait()
+
+
 def main() -> None:
     with tempfile.TemporaryDirectory() as folder:
         check_python(Path(folder) / "python")
+        check_typescript(Path(folder) / "typescript")
 
 
 if __name__ == "__main__":

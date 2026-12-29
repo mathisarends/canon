@@ -46,4 +46,4 @@ repos:
         entry: pnpm run format:check
         language: system
         pass_filenames: false
-        files: '^(src/canon/generation/typescript/.*\.ts|tests/typescript/.*\.js)$'
+        files: '^(src/canon/generation/typescript/.*\.ts|tests/typescript/.*\.[jt]s)$'

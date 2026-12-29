@@ -12,7 +12,14 @@ from .shapes import Shapes
 def inputs(
     method: Method, bindings: tuple[Transport, ...], shapes: Shapes
 ) -> tuple[Input, ...]:
-    path = next((item.path for item in bindings if item.path), "")
+    path = next(
+        (
+            item.path
+            for item in bindings
+            if item.path and item.transport in {"http", "sse"}
+        ),
+        next((item.path for item in bindings if item.path), ""),
+    )
     result: list[Input] = []
     for param in method.parameters:
         schema = shapes.get(f"{method.name}:in:{param.name}", "validation")
