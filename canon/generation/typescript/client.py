@@ -85,5 +85,7 @@ def _invoke(action: Action) -> str:
     if method.kind == Kind.STREAM:
         return f"http.events({path}, {params}, options, {decoder})"
     verb = json.dumps(action.binding.verb)
-    binary = ", true" if method.output.get("format") == "binary" else ""
+    if action.stream_download:
+        return f"http.stream({verb}, {path}, {params}, options)"
+    binary = ", true" if action.binary_download else ""
     return f"http.request({verb}, {path}, {params}, options, {decoder}{binary})"

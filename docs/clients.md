@@ -94,7 +94,7 @@ for await (const event of client.agentRuns.events({ runId: run.runId, ownerId })
 }
 ```
 
-The client converts known field names and preserves dictionary keys.
+The client converts field names on fixed models and preserves dictionary keys.
 Use `undefined` for omission and `null` for an explicit null. Pass an
 `AbortSignal` via `{ signal }`. A `ViewerSession` exposes `stream`, `streams`,
 `waitForFirstFrame()`, `getStats()` and `close()`.
@@ -124,6 +124,39 @@ const viewer = await client.sessions.video(
 Other viewers use the browser defaults unless they supply their own factory.
 Canon collects tracks alongside your listeners and closes the returned peer
 and signaling socket when you call `viewer.close()` or abort the request.
+
+## Extensible JSON bodies
+
+Models that explicitly allow extra properties (`additionalProperties: true`
+or a value schema) keep unknown keys, including inside nested objects.
+Both SDKs keep the spelling of JSON fields on extensible models so that
+`panel_id` and an extension named `panelId` can coexist. Python uses aliases
+for names that cannot be used as attributes. After regeneration, update
+field access and pass these bodies under the handler parameter name.
+For `save_layout(layout: Layout)`, use `save_layout(layout=layout)` in Python
+and `saveLayout({ layout })` in TypeScript. Only the layout itself goes on
+the wire unless the endpoint requests an envelope. Fixed models retain
+their existing argument shape.
+
+## Binary downloads
+
+A binary HTTP method such as `download_recording` still returns `bytes` or
+a `Blob`. Its streaming companion accepts the same arguments and options.
+Both use the same credentials, deadlines and typed errors.
+
+```python
+async with recordings.stream_download_recording(recording_id=key) as response:
+    async for chunk in response.aiter_bytes(chunk_size=65536):
+        await sink.write(chunk)
+```
+
+The Python context closes the HTTPX response even on early exit. In
+TypeScript, consume or cancel the returned Fetch response body.
+
+```typescript
+const response = await recordings.streamDownloadRecording({ recordingId: key });
+if (response.body) await response.body.pipeTo(destination);
+```
 
 ## Bindings and credentials
 

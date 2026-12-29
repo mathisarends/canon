@@ -4,7 +4,7 @@ from typing import Any, cast
 from pydantic.json_schema import JsonSchemaValue
 
 from canon.generation.names import camel, pascal
-from canon.generation.plan import SDK
+from canon.generation.plan import SDK, allows_extra_fields
 from canon.model import DefinitionError
 
 _SCALARS = {
@@ -25,20 +25,7 @@ def models(sdk: SDK) -> str:
             raise DefinitionError(f"Duplicate SDK type {name}")
         names.add(name)
         if "properties" in schema:
-            lines.append(f"export interface {name} {{")
-            seen: set[str] = set()
-            for field, shape in schema["properties"].items():
-                local = camel(field)
-                if local in seen:
-                    raise DefinitionError(f"Duplicate field {name}.{local}")
-                seen.add(local)
-                required = field in schema.get("required", ())
-                lines.append(
-                    "  "
-                    + property_type(local, shape, required=required, prefix="")
-                    + ";"
-                )
-            lines.append("}")
+            lines.extend(_interface(name, schema))
         else:
             hint = annotation(schema, prefix="")
             lines.append(f"export type {name} = {hint};")
@@ -84,6 +71,27 @@ def conversion(schema: JsonSchemaValue) -> str:
     return json.dumps(_shape(schema))
 
 
+def _interface(name: str, schema: JsonSchemaValue) -> list[str]:
+    lines = [f"export interface {name} {{"]
+    extensible = allows_extra_fields(schema)
+    if extensible:
+        lines.append("  [key: string]: unknown;")
+    seen: set[str] = set()
+    for field, shape in schema["properties"].items():
+        local = _field_name(schema, field)
+        if local in seen:
+            raise DefinitionError(f"Duplicate field {name}.{local}")
+        seen.add(local)
+        if extensible:
+            local = json.dumps(local)
+        required = field in schema.get("required", ())
+        lines.append(
+            "  " + property_type(local, shape, required=required, prefix="") + ";"
+        )
+    lines.append("}")
+    return lines
+
+
 def _collection(schema: JsonSchemaValue, prefix: str) -> str:
     kind = str(schema.get("type"))
     if kind == "array":
@@ -99,11 +107,15 @@ def _collection(schema: JsonSchemaValue, prefix: str) -> str:
     return _SCALARS.get(kind, "unknown")
 
 
-def _field(key: str, value: JsonSchemaValue) -> list[Any]:
-    parts = [key, camel(key), _shape(value)]
+def _field(schema: JsonSchemaValue, key: str, value: JsonSchemaValue) -> list[Any]:
+    parts = [key, _field_name(schema, key), _shape(value)]
     if "const" in value:
         parts.append(value["const"])
     return parts
+
+
+def _field_name(schema: JsonSchemaValue, key: str) -> str:
+    return key if allows_extra_fields(schema) else camel(key)
 
 
 def _shape(schema: JsonSchemaValue) -> Any:
@@ -112,7 +124,8 @@ def _shape(schema: JsonSchemaValue) -> Any:
     if "properties" in schema:
         return {
             "fields": [
-                _field(key, value) for key, value in schema["properties"].items()
+                _field(schema, key, value)
+                for key, value in schema["properties"].items()
             ]
         }
     if "items" in schema:
