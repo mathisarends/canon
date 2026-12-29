@@ -1,0 +1,12 @@
+version: 5
+extends: [.smelt/base.yml]
+project:
+  source_roots: [src]
+  root_packages: [canon]
+  test_roots: [tests]
+architecture:
+  layers:
+    facade:
+      modules: [canon]
+style:
+  imports: {style: absolute}

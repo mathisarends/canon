@@ -1,0 +1,85 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "canon-app"
+version = "1.0.0.dev0"
+description = "Typed features, workers and transport contracts for Python applications"
+authors = [{ name = "Mathis Arends" }]
+readme = "README.md"
+requires-python = ">=3.12,<3.16"
+classifiers = ["Framework :: AsyncIO", "Typing :: Typed"]
+dependencies = [
+    "dishka>=1.10,<1.11",
+    "pydantic>=2.12,<3",
+]
+
+[project.optional-dependencies]
+fastapi = ["fastapi>=0.165,<1", "uvicorn>=0.53,<1", "websockets>=15", "python-multipart>=0.0.20,<1"]
+database = ["sqlalchemy[asyncio]>=2.0.38,<3"]
+mcp = ["fastmcp-slim[server]>=4.2,<5"]
+telemetry = ["opentelemetry-api>=1.40,<2"]
+logging = ["structlog>=25.5,<27"]
+
+[project.urls]
+Repository = "https://github.com/mathisarends/canon"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/canon"]
+
+[dependency-groups]
+dev = [
+    "aiosqlite>=0.20,<1",
+    "fastmcp-slim[client]>=4.2,<5",
+    "httpx>=0.28,<1",
+    "httpx2>=2.13,<3",
+    "opentelemetry-sdk>=1.40,<2",
+    "pre-commit>=4.3",
+    "pydantic-settings>=2.8,<3",
+    "pyright==1.1.414",
+    "pytest>=9.1,<10",
+    "pytest-asyncio>=1.4,<2",
+    "pytest-cov>=7,<8",
+    "ruff==0.17.4",
+    "smelt-cli==0.40.0",
+    "ty==0.0.81",
+]
+
+[tool.ruff]
+extend = ".smelt/ruff.toml"
+src = ["src"]
+target-version = "py312"
+
+[tool.ruff.lint]
+extend-select = ["PGH003", "TID252"]
+
+[tool.pyright]
+include = ["src", "tests", "examples"]
+venvPath = "."
+venv = ".venv"
+typeCheckingMode = "strict"
+pythonVersion = "3.12"
+
+[tool.ty.src]
+include = ["src", "tests", "examples"]
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-config", "--strict-markers", "--import-mode=importlib"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+xfail_strict = true
+
+[tool.coverage.run]
+branch = true
+source = ["canon"]
+
+[tool.coverage.report]
+show_missing = true
