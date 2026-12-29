@@ -2,6 +2,8 @@ import {
   createClient,
   ProjectLimitReached,
   type Channel,
+  type BrowserSession,
+  InterruptedStreamError,
   type Project,
   type ViewerSession,
 } from "./index.js";
@@ -89,4 +91,57 @@ try {
   equal(error, cancelled);
 }
 equal("secretTool" in projects, false);
+async function checkSession(): Promise<void> {
+  const { browser } = client;
+  if (false) {
+    // @ts-expect-error Operations require an open session.
+    await browser.identify({ seq: 1 });
+    // @ts-expect-error The browser ID is a typed path parameter.
+    await browser.connect({ browserId: "7" });
+  }
+  await using session: BrowserSession = await browser.connect({ browserId: 7 });
+  equal(await session.keyboard.target(), 7);
+  const events = await session.events();
+  equal((await events.next()).value, 7);
+  const order: number[] = [];
+  const identify = async (seq: number) => {
+    const value = await session.identify({ seq });
+    order.push(seq);
+    return value;
+  };
+  const slow = identify(1);
+  const fast = await identify(2);
+  const connection = fast.split(":")[0];
+  equal(fast, connection + ":2");
+  equal((await events.next()).value, 42);
+  equal(await slow, connection + ":1");
+  equal(order.join(","), "2,1");
+  try {
+    await session.fail();
+    throw new Error("Missing session failure");
+  } catch (error) {
+    if (!(error instanceof ProjectLimitReached)) throw error;
+    equal(error.data.limit, 3);
+  }
+  events.close();
+  equal(await session.identify({ seq: 3 }), connection + ":3");
+  await using other = await browser.connect({ browserId: 8 });
+  await using pending = await other.events();
+  equal((await pending.next()).value, 8);
+  const outcomes = await Promise.allSettled([
+    other.identify({ seq: 1 }),
+    pending.next(),
+    other.disconnect(),
+  ]);
+  for (const result of outcomes) {
+    if (
+      result.status !== "rejected" ||
+      !(result.reason instanceof InterruptedStreamError)
+    )
+      throw new Error("Missing session interruption");
+  }
+  equal(await session.identify({ seq: 0 }), connection + ":0");
+}
+
+await checkSession();
 console.log("TypeScript client passed against live Canon");

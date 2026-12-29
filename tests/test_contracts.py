@@ -126,12 +126,15 @@ def test_channel_and_peer_export_preserve_direction() -> None:
 
 def test_public_projections_use_only_selected_bindings() -> None:
     document = export(Application(Projects, Streams))
-    rpc = json.loads(project(document, "openrpc"))
+    openrpc = json.loads(project(document, "openrpc"))
     tools = json.loads(project(document, "mcp"))
     video = json.loads(project(document, "webrtc"))
-    assert [item["name"] for item in rpc["methods"]] == ["workspace.projects.create"]
+    assert [item["name"] for item in openrpc["methods"]] == [
+        "workspace.projects.create"
+    ]
     assert (
-        rpc["methods"][0]["result"]["schema"]["$ref"] == "#/components/schemas/Project"
+        openrpc["methods"][0]["result"]["schema"]["$ref"]
+        == "#/components/schemas/Project"
     )
     assert tools["bindings"][0]["description"] == "Create a project."
     assert video["bindings"][0]["path"] == "/view"

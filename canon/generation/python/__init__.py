@@ -23,7 +23,7 @@ def python_files(sdk: SDK, *, standalone: bool) -> dict[str, str]:
     source = files("canon.generation.python.transport")
     modules = ["__init__.py", "auth.py", "data.py", "http.py"]
     if sdk.sockets:
-        modules.append("sockets.py")
+        modules.extend(("sockets.py", "session.py"))
     for filename in modules:
         assets["transport/" + filename] = source.joinpath(filename).read_text(
             encoding="utf-8"
@@ -52,6 +52,9 @@ def _facade(sdk: SDK) -> str:
         "RequestOptions",
         "UNSET",
     ]
+    for connection in sdk.sessions.values():
+        lines.append("from .client import " + connection.symbol)
+        public.append(connection.symbol)
     for key in sdk.errors:
         name = pascal(key)
         public.append(name)

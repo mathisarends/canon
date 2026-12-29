@@ -1,6 +1,7 @@
+import asyncio
 import importlib
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from uuid import UUID
@@ -73,6 +74,54 @@ async def test_live_sockets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
             await terminal.send(32)
             assert await anext(aiter(terminal)) == "32"
         assert [event async for event in projects.events()] == [1, 2]
+
+
+async def test_live_session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    document = Manifest.model_validate_json(export(app).render())
+    generate(document, tmp_path / "session_sdk", language="python")
+    monkeypatch.setattr(sys, "path", [str(tmp_path), *sys.path])
+    sdk = importlib.import_module("session_sdk")
+    async with (
+        asyncio.timeout(10),
+        serve(app) as base_url,
+        sdk.BrowserplaneClient(base_url) as client,
+        client.browser.connect(browser_id=7) as browser,
+    ):
+        assert not hasattr(client.browser, "identify")
+        assert await browser.keyboard.target() == 7
+        timeout = sdk.RequestOptions(timeout=timedelta(milliseconds=20))
+        with pytest.raises(TimeoutError):
+            await browser.identify(seq=1, options=timeout)
+        async with browser.events() as events:
+            assert await anext(events) == 7
+            slow = asyncio.create_task(browser.identify(seq=1))
+            fast = await browser.identify(seq=2)
+            connection = fast.split(":")[0]
+            assert fast == f"{connection}:2"
+            assert await anext(events) == 42
+            assert await slow == f"{connection}:1"
+            with pytest.raises(sdk.ProjectLimitReached) as failure:
+                await browser.fail()
+            assert failure.value.data.limit == 3
+        assert await browser.identify(seq=3) == f"{connection}:3"
+        with pytest.raises(sdk.ApiError) as denied:
+            await browser.identify(seq=-1)
+        assert denied.value.status == 403
+        async with client.browser.connect(browser_id=9) as other:
+            assert await other.keyboard.target() == 9
+            assert await other.identify(seq=0) != f"{connection}:0"
+            async with other.events() as pending:
+                assert await anext(pending) == 9
+                result = asyncio.create_task(other.identify(seq=1))
+                with pytest.raises(sdk.InterruptedStreamError):
+                    await other.disconnect()
+                with pytest.raises(sdk.InterruptedStreamError):
+                    await result
+                with pytest.raises(sdk.InterruptedStreamError):
+                    await anext(pending)
+        assert await browser.identify(seq=0) == f"{connection}:0"
+    with pytest.raises(sdk.InterruptedStreamError):
+        await browser.identify(seq=0)
 
 
 def test_offline_generation_and_drift(tmp_path: Path) -> None:

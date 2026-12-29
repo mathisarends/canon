@@ -42,13 +42,35 @@ def client(sdk: SDK) -> str:
         "}",
         "",
         f"export type {sdk.name} = ReturnType<typeof createClient>;",
+        *(
+            f"export type {session.symbol} = Awaited<ReturnType<"
+            f'{sdk.name}["{camel(key)}"]["connect"]>>;'
+            for key, session in sdk.sessions.items()
+        ),
     ]
     return "\n".join(lines) + "\n"
 
 
-def _namespace(namespace: Namespace, depth: int) -> list[str]:
+def _namespace(namespace: Namespace, depth: int, *, session: bool = False) -> list[str]:
     lines = ["{"]
     indent = "  " * (depth + 1)
+    if session:
+        lines.append(indent + "close: () => session.close(),")
+        lines.append(indent + "[Symbol.asyncDispose]: () => session.close(),")
+    if namespace.connection:
+        opening = namespace.connection.opening
+        path = json.dumps(opening.binding.path)
+        params = parameters(opening, connect=True)
+        members = "\n".join(
+            _namespace(namespace.connection.members, depth + 2, session=True)
+        )
+        lines.append(indent + "async " + signature(opening, connect=True) + " {")
+        lines.append(
+            indent
+            + f"  const session = await sockets.connect({path}, {params}, options);"
+        )
+        lines.append(indent + "  return " + members + ";")
+        lines.append(indent + "},")
     for key, child in namespace.children.items():
         nested = "\n".join(_namespace(child, depth + 1))
         lines.append(indent + camel(key) + ": " + nested + ",")
@@ -81,6 +103,8 @@ def _invoke(action: Action) -> str:
     if action.binding.transport == "ws":
         target = "stream" if method.kind == Kind.STREAM else "request"
         name = json.dumps(method.name)
+        if action.binding.session:
+            return f"session.{target}({name}, {params}, options, {decoder})"
         return f"sockets.{target}({path}, {name}, {params}, options, {decoder})"
     if method.kind == Kind.STREAM:
         return f"http.events({path}, {params}, options, {decoder})"

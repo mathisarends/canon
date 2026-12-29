@@ -14,7 +14,11 @@ def template(path: str, inputs: tuple[str, ...], name: str) -> str:
     for param in parameters:
         if param not in inputs:
             raise DefinitionError(f"{name} has no input for path parameter {param}")
-    normalized = _PARAMETER.sub(":", path)
-    if "{" in normalized or "}" in normalized:
+    result = normalized(path)
+    if "{" in result or "}" in result:
         raise DefinitionError(f"Invalid path parameter in {path}")
-    return normalized
+    return result
+
+
+def normalized(path: str) -> str:
+    return _PARAMETER.sub(":", path)

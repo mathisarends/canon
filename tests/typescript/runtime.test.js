@@ -230,6 +230,64 @@ test("abort a ticket-authenticated channel and close the socket", async (t) => {
   assert.equal(Socket.last.readyState, 3);
 });
 
+test("one session isolates cancellation, late frames and close", async (t) => {
+  t.mock.property(globalThis, "WebSocket", Socket);
+  let tickets = 0;
+  const sockets = new Sockets(
+    { baseUrl, webSocketTicket: () => String(++tickets) },
+    decode,
+  );
+  const session = await sockets.connect(
+    "/browser/{id}",
+    { path: { id: 4 } },
+    {},
+  );
+  const socket = Socket.last;
+  assert.equal(socket.url.href, "wss://example.test/api/browser/4?ticket=1");
+  const controller = new AbortController();
+  const opening = session.stream(
+    "watch",
+    {},
+    { signal: controller.signal },
+    identity,
+  );
+  const first = session.request("first", {}, {}, identity);
+  const second = session.request("second", {}, {}, identity);
+  assert.deepEqual(
+    socket.frames.map((frame) => frame.id),
+    [1, 2, 3],
+  );
+  socket.receive({ method: "$/open", params: { id: 1 } });
+  const stream = await opening;
+  socket.receive({ id: 3, result: "second" });
+  socket.receive({ method: "$/event", params: { id: 1, data: 42 } });
+  assert.equal(await second, "second");
+  assert.equal((await stream.next()).value, 42);
+  const event = stream.next();
+  controller.abort();
+  await assert.rejects(event, { name: "AbortError" });
+  assert.deepEqual(socket.frames.at(-1), {
+    jsonrpc: "2.0",
+    method: "$/cancel",
+    params: { id: 1 },
+  });
+  socket.receive({ method: "$/event", params: { id: 1, data: 50 } });
+  socket.receive({ id: 2, result: "first" });
+  assert.equal(await first, "first");
+  const pending = session.request("last", {}, {}, identity);
+  const result = assert.rejects(pending, InterruptedStreamError);
+  await session.close();
+  await result;
+  await session.close();
+  await assert.rejects(
+    session.request("again", {}, {}, identity),
+    InterruptedStreamError,
+  );
+  assert.equal(tickets, 1);
+  assert.equal(socket.frames.length, 5);
+  assert.equal(socket.readyState, 3);
+});
+
 function mockWebRTC(t) {
   class Peer extends EventTarget {
     static instance;

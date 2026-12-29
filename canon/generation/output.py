@@ -14,8 +14,8 @@ _ARTIFACT = re.compile(
     r"(?:src/(?:[A-Za-z0-9_]+_client/)?)?"
     r"(?:(?:__init__|client|models|errors)\.py|py\.typed|"
     r"(?:index|codec|models|errors|client)\.ts|"
-    r"transport/(?:(?:__init__|auth|data|http|sockets)\.py|"
-    r"(?:auth|http|sockets|values|webrtc)\.ts))"
+    r"transport/(?:(?:__init__|auth|data|http|session|sockets)\.py|"
+    r"(?:auth|http|session|sockets|values|webrtc)\.ts))"
     r"|(?:package\.json|tsconfig\.json|pyproject\.toml)"
 )
 

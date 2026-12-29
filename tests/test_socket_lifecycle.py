@@ -54,7 +54,7 @@ def test_ticket_stays_out_of_channel_arguments() -> None:
             assert denied.receive_json()["error"]["status"] == 403
 
 
-def test_rpc_cancel_frees_id_on_same_connection() -> None:
+def test_stream_cancel_frees_id_on_same_connection() -> None:
     with (
         TestClient(create_app(Application(Events))) as client,
         client.websocket_connect("/ws") as socket,
@@ -73,7 +73,7 @@ def test_rpc_cancel_frees_id_on_same_connection() -> None:
         assert socket.receive_json()["result"] == "ok"
 
 
-def test_webrtc_cannot_claim_shared_rpc_path() -> None:
+def test_webrtc_cannot_claim_shared_websocket_path() -> None:
     with pytest.raises(DefinitionError, match="Duplicate binding"):
         _ = Application(Video, Events).plan
 

@@ -125,6 +125,33 @@ Other viewers use the browser defaults unless they supply their own factory.
 Canon collects tracks alongside your listeners and closes the returned peer
 and signaling socket when you call `viewer.close()` or abort the request.
 
+## WebSocket sessions
+
+Each `connect()` opens one socket for the [session](transports.md#sessions).
+Methods and streams share that connection even when replies arrive out of order.
+
+```python
+async with client.browser.connect(browser_id=7) as browser:
+    async with browser.events() as events:
+        print(await browser.identify())
+        async for event in events:
+            print(event)
+```
+
+```typescript
+await using browser = await client.browser.connect({ browserId: 7 });
+await using events = await browser.events();
+console.log(await browser.identify());
+for await (const event of events) console.log(event);
+```
+
+TypeScript also supports explicit `events.close()` and `await browser.close()`.
+Opening a stream waits for the server to admit it (`$/open`). If an external
+subscription needs additional setup, have the handler yield a ready event
+after setup. Closing a stream sends `$/cancel` for its ID. Other calls continue.
+A disconnected session fails outstanding operations. Reconnect explicitly.
+The client never replays commands.
+
 ## Bindings and credentials
 
 Each method uses a declared transport. A dual binding selects HTTP for ordinary

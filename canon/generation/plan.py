@@ -44,23 +44,36 @@ class Namespace:
         self.path = path
         self.children: dict[str, Namespace] = {}
         self.actions: dict[str, Action] = {}
+        self.connection: Connection | None = None
 
     def add(self, action: Action) -> None:
-        parts = action.method.name.split(".")
-        if len(parts) < 2:
+        if "." not in action.method.name:
             raise DefinitionError("A method needs a namespace")
-        current = self
-        for part in parts[:-1]:
-            key = python_name(part)
-            if key in current.actions:
-                raise DefinitionError(f"Ambiguous namespace {key}")
-            if key not in current.children:
-                current.children[key] = Namespace(f"{current.path}.{part}")
-            current = current.children[key]
-        key = python_name(parts[-1])
-        if key in current.children or key in current.actions:
-            raise DefinitionError(f"Duplicate SDK name {action.method.name}")
-        current.actions[key] = action
+        root = action.binding.session
+        if root is None:
+            self._insert(action.method.name.split("."), action)
+            return
+        parts = action.method.name.split(".")
+        if parts[0] != root or len(parts) < 2:
+            raise DefinitionError(f"Invalid WebSocket session {root}")
+        namespace = self._child(root)
+        variables = sorted(
+            (item for item in action.fields if item.location == "path"),
+            key=lambda item: item.name,
+        )
+        path = tuple(variables)
+        values = tuple(item for item in action.fields if item.location != "path")
+        opening = Action(action.method, action.binding, path)
+        if namespace.connection is None:
+            namespace.connection = Connection(opening, Namespace(root))
+        session = namespace.connection
+        if session.opening.binding != action.binding or session.opening.fields != path:
+            raise DefinitionError(f"Conflicting WebSocket sessions for {root}")
+        if python_name(parts[1]) in {"close", "aclose", "connect"}:
+            raise DefinitionError(f"Reserved session name {parts[1]}")
+        session.members._insert(
+            parts[1:], Action(action.method, action.binding, values)
+        )
 
     def walk(self) -> Iterator[Namespace]:
         for child in self.children.values():
@@ -70,6 +83,33 @@ class Namespace:
     @property
     def symbol(self) -> str:
         return pascal(self.path.strip(".")) + "Namespace"
+
+    def _child(self, part: str) -> Namespace:
+        key = python_name(part)
+        if key in self.actions:
+            raise DefinitionError(f"Ambiguous namespace {key}")
+        if key not in self.children:
+            self.children[key] = Namespace(f"{self.path}.{part}")
+        return self.children[key]
+
+    def _insert(self, parts: list[str], action: Action) -> None:
+        current = self
+        for part in parts[:-1]:
+            current = current._child(part)
+        key = python_name(parts[-1])
+        if key in current.children or key in current.actions:
+            raise DefinitionError(f"Duplicate SDK name {action.method.name}")
+        current.actions[key] = action
+
+
+@dataclass(frozen=True, slots=True)
+class Connection:
+    opening: Action
+    members: Namespace
+
+    @property
+    def symbol(self) -> str:
+        return pascal(self.members.path) + "Session"
 
 
 class SDK:
@@ -81,6 +121,7 @@ class SDK:
         self.errors: dict[str, ErrorSpec] = {}
         self.transports: set[str] = set()
         self._collect(manifest)
+        self.sessions = _sessions(self.root)
 
     @property
     def sockets(self) -> bool:
@@ -96,6 +137,16 @@ class SDK:
             self.root.add(Action(operation, binding, fields))
             for error in operation.errors:
                 self.errors[error.code] = error
+
+
+def _sessions(root: Namespace) -> dict[str, Connection]:
+    result: dict[str, Connection] = {}
+    for key, child in root.children.items():
+        if child.connection is not None:
+            if "connect" in child.actions or "connect" in child.children:
+                raise DefinitionError(f"Reserved session name {key}.connect")
+            result[key] = child.connection
+    return result
 
 
 def _select(method: Operation) -> Transport | None:

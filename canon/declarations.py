@@ -64,6 +64,12 @@ class Binding:
 
 
 @dataclass(frozen=True, slots=True)
+class SessionBinding(Binding):
+    path: str
+    requires: Access | None
+
+
+@dataclass(frozen=True, slots=True)
 class Contract:
     name: str | None
     requires: Access | None

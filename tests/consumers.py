@@ -14,9 +14,15 @@ from tests.fixtures.sdk import app
 _USAGE = """
 from typing import assert_type
 from uuid import UUID
-from browserplane_client import BrowserplaneClient, ProjectLimitReached, models
+from browserplane_client import BrowserplaneClient, BrowserSession, ProjectLimitReached, models
 
 async def use(client: BrowserplaneClient, project_id: UUID) -> None:
+    async with client.browser.connect(browser_id=3) as browser:
+        assert_type(browser, BrowserSession)
+        assert_type(await browser.keyboard.target(), int)
+        assert_type(await browser.identify(seq=0), str)
+        async with browser.events() as events:
+            assert_type(await anext(events), int)
     projects = client.workspace.projects
     try:
         project = await projects.create(project_id=project_id, display_name="Test")

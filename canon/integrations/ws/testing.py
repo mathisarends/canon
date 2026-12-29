@@ -16,13 +16,13 @@ from canon.model import CanonError, DefinitionError
 if TYPE_CHECKING:
     from starlette.testclient import WebSocketTestSession
 
-__all__ = ["RpcClient"]
+__all__ = ["WebSocketClient"]
 
 _INPUT_ADAPTER = TypeAdapter[Any](Any)
 _PROBLEM_ADAPTER = TypeAdapter(Problem)
 
 
-class RpcClient:
+class WebSocketClient:
     def __init__(self, app: Application, socket: WebSocketTestSession) -> None:
         self._socket = socket
         self._ids = count(1)
@@ -71,10 +71,12 @@ class RpcClient:
         output = TypeAdapter[Any](method.output)
         while True:
             frame = self._socket.receive_json()
-            if frame.get("method") == "$/event":
+            if frame.get("method") in ("$/event", "$/open"):
                 event = frame["params"]
                 if event["id"] != request_id:
                     raise CanonError("Unexpected event on a sequential test connection")
+                if frame["method"] == "$/open":
+                    continue
                 try:
                     yield output.validate_python(event["data"])
                 except GeneratorExit:

@@ -1,14 +1,15 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import ClassVar
 from uuid import uuid4
 
 from starlette.websockets import WebSocket
 
-from canon.declarations import Binding, Kind
-from canon.integrations.paths import template
+from canon.access import Access
+from canon.declarations import Binding, Kind, SessionBinding
+from canon.integrations.paths import normalized, template
 from canon.model import DefinitionError
 
-__all__ = ["Connection", "connect", "method", "stream"]
+__all__ = ["Connection", "Session", "connect", "method", "stream"]
 
 
 class Connection:
@@ -41,6 +42,29 @@ class Socket(Binding):
 
     def group(self) -> str | None:
         return None if self.kind == Kind.CHANNEL else f"ws {self.path}"
+
+
+@dataclass(frozen=True, slots=True)
+class Session:
+    path: str
+    requires: Access | None = field(default=None, kw_only=True)
+
+    def method(self) -> SessionBinding:
+        return SessionOperation("ws", Kind.METHOD, self.path, self.requires)
+
+    def stream(self) -> SessionBinding:
+        return SessionOperation("ws", Kind.STREAM, self.path, self.requires)
+
+
+@dataclass(frozen=True, slots=True)
+class SessionOperation(SessionBinding):
+    context: ClassVar[tuple[type, ...]] = (Connection,)
+
+    def route(self, name: str, inputs: tuple[str, ...]) -> str:
+        return f"ws {template(self.path, inputs, name)} {name}"
+
+    def group(self) -> str:
+        return f"ws {normalized(self.path)}"
 
 
 def method(path: str = "/ws") -> Socket:

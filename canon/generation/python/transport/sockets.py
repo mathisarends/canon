@@ -19,6 +19,7 @@ from .data import (
     fields,
 )
 from .http import Transport
+from .session import Session
 
 __all__ = ["Channel", "SignalingPeer", "Sockets"]
 
@@ -80,10 +81,19 @@ class Sockets:
     def __init__(self, transport: Transport) -> None:
         self._transport = transport
 
+    @asynccontextmanager
+    async def connect(
+        self, path: str, params: Params, *, options: RequestOptions
+    ) -> AsyncGenerator[Session, None]:
+        async with self._connect(path, params, options, persistent=True) as socket:
+            session = Session(socket, self._transport.error)
+            async with aclosing(session):
+                yield session
+
     async def request(
         self, path: str, method: str, values: Fields, *, options: RequestOptions
     ) -> Any:
-        session = self._rpc(path, method, values, options=options, stream=False)
+        session = self._exchange(path, method, values, options=options, stream=False)
         async with aclosing(session):
             async for item in session:
                 return item
@@ -92,7 +102,7 @@ class Sockets:
     async def stream(
         self, path: str, method: str, values: Fields, *, options: RequestOptions
     ) -> AsyncIterator[Any]:
-        session = self._rpc(path, method, values, options=options, stream=True)
+        session = self._exchange(path, method, values, options=options, stream=True)
         async with aclosing(session):
             async for item in session:
                 yield item
@@ -125,7 +135,7 @@ class Sockets:
                 raise InterruptedStreamError("Missing WebRTC session")
             yield SignalingPeer(socket, packet)
 
-    async def _rpc(
+    async def _exchange(
         self,
         path: str,
         method: str,
@@ -161,7 +171,13 @@ class Sockets:
 
     @asynccontextmanager
     async def _connect(
-        self, path: str, params: Params, options: RequestOptions, *, peer: bool = False
+        self,
+        path: str,
+        params: Params,
+        options: RequestOptions,
+        *,
+        peer: bool = False,
+        persistent: bool = False,
     ) -> AsyncGenerator[ClientConnection, None]:
         url = self._transport.base_url.replace("https://", "wss://", 1).replace(
             "http://", "ws://", 1
@@ -180,7 +196,12 @@ class Sockets:
         )
         protocols = [Subprotocol("canon.webrtc.v1")] if peer else None
         async with (
-            asyncio.timeout(timeout),
-            connect(url, additional_headers=headers, subprotocols=protocols) as socket,
+            asyncio.timeout(None if persistent else timeout),
+            connect(
+                url,
+                additional_headers=headers,
+                subprotocols=protocols,
+                open_timeout=timeout if persistent and timeout is not None else 10,
+            ) as socket,
         ):
             yield socket
