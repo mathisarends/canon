@@ -1,0 +1,115 @@
+import asyncio
+import json
+from collections.abc import Mapping
+from contextlib import aclosing
+from typing import Any
+
+import httpx
+import pytest
+
+from canon.generation.python.transport.auth import BearerAuth
+from canon.generation.python.transport.data import (
+    UNSET,
+    ApiError,
+    InterruptedStreamError,
+    Params,
+    RequestOptions,
+    fields,
+)
+from canon.generation.python.transport.http import Transport
+
+
+class Credentials:
+    def __init__(self) -> None:
+        self.version = 0
+
+    def token(self) -> str:
+        return f"token-{self.version}"
+
+    async def refresh(self) -> None:
+        await asyncio.sleep(0)
+        self.version += 1
+
+
+def decode(problem: Mapping[str, Any]) -> ApiError:
+    return ApiError(problem["code"], problem["title"], problem["status"])
+
+
+def test_omission_preserves_explicit_null() -> None:
+    assert fields({"description": None, "optional": UNSET, "priority": 0}) == {
+        "description": None,
+        "priority": 0,
+    }
+
+
+async def test_concurrent_reads_share_one_refresh() -> None:
+    credentials = Credentials()
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.headers["authorization"] == "Bearer token-0":
+            await asyncio.sleep(0)
+            return httpx.Response(401)
+        return httpx.Response(200, json={"ok": True})
+
+    api = Transport(
+        "https://app.example",
+        decode,
+        auth=BearerAuth(credentials),
+        transport=httpx.MockTransport(handler),
+    )
+    async with aclosing(api):
+        calls = [
+            api.request("GET", "/health", Params(), options=RequestOptions())
+            for _ in range(10)
+        ]
+        results = await asyncio.gather(*calls)
+    assert results == [{"ok": True}] * 10
+    assert credentials.version == 1
+
+
+@pytest.mark.parametrize(("verb", "status"), [("POST", 401), ("GET", 403)])
+async def test_skips_writes_and_forbidden_requests(verb: str, status: int) -> None:
+    credentials = Credentials()
+    seen: list[httpx.Request] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            status, json={"code": "denied", "status": status, "title": "Denied"}
+        )
+
+    api = Transport(
+        "https://app.example",
+        decode,
+        auth=BearerAuth(credentials),
+        transport=httpx.MockTransport(handler),
+    )
+    params = Params(path={"name": "a/b"}, body=fields({"a": None, "b": UNSET}))
+    async with aclosing(api):
+        with pytest.raises(ApiError, match="Denied"):
+            await api.request(
+                verb,
+                "/items/{name}",
+                params,
+                options=RequestOptions(idempotency_key="request-1"),
+            )
+    assert credentials.version == 0
+    assert len(seen) == 1
+    assert seen[0].url.raw_path == b"/items/a%2Fb"
+    assert seen[0].headers["idempotency-key"] == "request-1"
+    assert json.loads(seen[0].content) == {"a": None}
+
+
+async def test_unterminated_stream_is_not_a_success() -> None:
+    api = Transport(
+        "https://app.example",
+        decode,
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, text="data: 7\n\n")
+        ),
+    )
+    iterator = api.events("/stream", Params(), options=RequestOptions())
+    async with aclosing(api):
+        assert await anext(iterator) == 7
+        with pytest.raises(InterruptedStreamError):
+            await anext(iterator)

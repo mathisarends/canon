@@ -79,6 +79,13 @@ architecture:
     analysis:
       modules: [canon.checks]
       may_depend_on: [model, methods, composition]
+    generation:
+      modules: [canon.generation]
+      may_depend_on: [model, contracts]
+      third_party: {allow: [pydantic]}
+    python_transport:
+      modules: [canon.generation.python.transport]
+      third_party: {allow: [httpx, websockets, pydantic, pydantic_core]}
     facade:
       modules: [canon]
       may_depend_on: [model, methods, wiring, composition]

@@ -21,6 +21,7 @@ database = ["sqlalchemy[asyncio]>=2.0.38,<3"]
 mcp = ["fastmcp-slim[server]>=4.2,<5"]
 telemetry = ["opentelemetry-api>=1.40,<2"]
 logging = ["structlog>=25.5,<27"]
+codegen = ["ruff==0.17.4"]
 
 [project.urls]
 Repository = "https://github.com/mathisarends/canon"
