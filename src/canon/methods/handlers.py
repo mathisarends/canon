@@ -16,7 +16,7 @@ class Field:
 
 @dataclass(frozen=True, slots=True)
 class Handler:
-    owner: type
+    owner: type[Any]
     fn: Callable[..., Any]
     fields: tuple[Field, ...]
     injected: tuple[Field, ...]
