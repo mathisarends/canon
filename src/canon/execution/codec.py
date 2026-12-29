@@ -12,7 +12,7 @@ from canon.methods import Method
 type Arguments = dict[str, object]
 
 
-class Codec:
+class Inputs:
     def __init__(self, method: Method) -> None:
         fields: dict[str, Any] = {}
         for param in method.parameters:
@@ -20,7 +20,6 @@ class Codec:
             fields[param.name] = (param.annotation, default)
         config = ConfigDict(extra="forbid")
         self.inputs = create_model("Arguments", __config__=config, **fields)
-        self.output = TypeAdapter[Any](method.output)
 
     def parse(self, values: Mapping[str, Any]) -> Arguments:
         try:
@@ -28,6 +27,12 @@ class Codec:
         except ValidationError as error:
             raise Failure(invalid_input()) from error
         return dict(model)
+
+
+class Codec(Inputs):
+    def __init__(self, method: Method) -> None:
+        super().__init__(method)
+        self.output = TypeAdapter[Any](method.output)
 
     def serialize(self, value: Any) -> Any:
         item = self.output.validate_python(value)

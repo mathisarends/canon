@@ -44,6 +44,10 @@ class Call:
             values, context, runtime.plan.overrides, identities=identities
         )
 
+    @property
+    def admitted(self) -> Mapping[type, object]:
+        return self._admission.context
+
     async def result(self) -> Any:
         async with self.open() as value:
             adapter = TypeAdapter[Any](self.method.output)

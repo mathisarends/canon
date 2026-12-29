@@ -15,6 +15,7 @@ from canon.execution.wire import credentials, internal_error, invalid_input
 from canon.integrations.fastapi.events import Events
 from canon.integrations.fastapi.problems import response, responses
 from canon.integrations.http import Endpoint
+from canon.integrations.webrtc.server import register_peers
 from canon.integrations.ws.server import register_sockets
 from canon.logging import log_context
 from canon.methods import Method
@@ -42,6 +43,7 @@ def create_app(app: Application, *, workers: bool = True) -> FastAPI:
     )
     api.add_exception_handler(RequestValidationError, _validation_error)
     register_sockets(api, plan.methods)
+    register_peers(api, plan)
     for method in plan.methods:
         for binding in method.bindings:
             if isinstance(binding, Endpoint):
