@@ -11,6 +11,7 @@ architecture:
     extras:
       fastapi: {imports: [fastapi, starlette, uvicorn]}
       database: {imports: [sqlalchemy]}
+      httpx: {imports: [httpx]}
       mcp: {imports: [fastmcp, mcp]}
       telemetry: {imports: [opentelemetry]}
       logging: {imports: [structlog]}
@@ -18,7 +19,7 @@ architecture:
   layers:
     browserplane:
       modules: [examples]
-      may_depend_on: [facade, integrations, http, sockets, database, logging, telemetry, model]
+      may_depend_on: [facade, integrations, http, sockets, database, http_client, logging, telemetry, model]
       third_party: {allow: [dishka, sqlalchemy, pydantic, pydantic_settings, httpx]}
     model:
       modules: [canon.model, canon.injection, canon.errors, canon.access, canon.declarations, canon.channels, canon.observation, canon.logging]
@@ -58,9 +59,13 @@ architecture:
       may_depend_on: [model, methods, wiring, composition, execution, workers]
       third_party: {allow: [fastmcp, mcp, pydantic]}
     database:
-      modules: [canon.integrations.database]
+      modules: [canon.integrations.database, canon.integrations.sql]
       may_depend_on: [model, wiring]
       third_party: {allow: [dishka, sqlalchemy]}
+    http_client:
+      modules: [canon.integrations.httpx]
+      may_depend_on: [model, wiring]
+      third_party: {allow: [httpx, dishka]}
     logging:
       modules: [canon.integrations.logging]
       may_depend_on: [model, wiring]

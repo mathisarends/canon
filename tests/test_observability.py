@@ -108,7 +108,11 @@ async def test_worker_traces_and_removes_injected_secrets() -> None:
     assert records[0]["event"] == "using [REDACTED]"
     assert records[-1]["outcome"] == "success"
     assert records[-1]["trace_id"] == records[0]["trace_id"]
-    (span,) = exporter.get_finished_spans()
+    startup, span, shutdown = exporter.get_finished_spans()
+    assert startup.name == "application.startup"
+    assert shutdown.name == "application.shutdown"
+    assert records[-1]["worker"] == "Agent"
+    assert records[-1]["job"] == "run"
     assert span.name == "Agent.run"
     assert span.attributes is not None
     assert span.attributes["canon.outcome"] == "success"

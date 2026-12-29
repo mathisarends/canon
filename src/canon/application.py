@@ -12,10 +12,10 @@ from .declarations import Feature, Worker
 from .di import Graph
 from .di.planning import context_types, validate_methods
 from .di.sources import combine, constant, sources
-from .lifecycle import ApplicationInfo, Hook, Integration, Shutdown
+from .lifecycle import ApplicationInfo, Hook, Integration, Resources, Shutdown
 from .methods import Method, methods
 from .model import DefinitionError
-from .observation import Observer, activate
+from .observation import Activity, Observer, activate, observe
 from .workers import Workloads
 from .workers.jobs import Job, jobs
 
@@ -90,13 +90,15 @@ class Application:
                 if observer is not None:
                     observers.append(observer)
             stack.enter_context(activate(tuple(observers)))
-            container = await stack.enter_async_context(plan.graph.container())
-            shutdown = await container.get(Shutdown)
-            for integration in plan.integrations:
-                await integration.start(container, stack)
-            await plan.graph.prepare(container)
-            for hook in plan.hooks:
-                await hook.start(container, stack)
+            resources = await stack.enter_async_context(Resources())
+            with observe(Activity("application.startup", "application")):
+                container = await resources.enter_async_context(plan.graph.container())
+                shutdown = await container.get(Shutdown)
+                for integration in plan.integrations:
+                    await integration.start(container, resources)
+                await plan.graph.prepare(container)
+                for hook in plan.hooks:
+                    await hook.start(container, resources)
             try:
                 yield Runtime(container, shutdown, plan, tuple(observers))
             finally:

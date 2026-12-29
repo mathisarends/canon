@@ -16,6 +16,8 @@ from canon.di.resolve import Resolver
 from canon.injection import Reference, source_of
 from canon.lifecycle import Integration
 
+from .sql import instrument
+
 __all__ = ["Database"]
 
 
@@ -45,6 +47,7 @@ class Database(Integration):
             url, echo=self.echo, pool_pre_ping=self.pool_pre_ping
         )
         stack.push_async_callback(pool.engine.dispose)
+        instrument(pool.engine, stack)
 
 
 class _Pool:

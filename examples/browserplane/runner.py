@@ -1,11 +1,11 @@
 import asyncio
-from datetime import timedelta
 
 import httpx
 from pydantic import AnyHttpUrl, ValidationError
 
 from canon import Application, Worker, inject
 from canon.integrations.background import consume
+from canon.integrations.httpx import HttpClient
 from canon.integrations.logging import Logging
 from canon.integrations.telemetry import Telemetry
 
@@ -17,9 +17,11 @@ from .storage import database, prepare
 
 
 class RunExecution:
-    def __init__(self, queue: RunQueue, settings: RunSettings) -> None:
+    def __init__(
+        self, queue: RunQueue, settings: RunSettings, client: httpx.AsyncClient
+    ) -> None:
         self._queue = queue
-        self._browser_url = settings.browser_url
+        self._browser = client
         self._renewal = settings.lease_duration / 3
 
     async def execute(self, run: ClaimedRun) -> None:
@@ -45,11 +47,10 @@ class RunExecution:
             instruction=run.instruction,
             start_url=AnyHttpUrl(run.start_url) if run.start_url is not None else None,
         )
-        async with httpx.AsyncClient(
-            base_url=self._browser_url, timeout=timedelta(seconds=30).total_seconds()
-        ) as client:
-            response = await client.post("/inspect", json=task.model_dump(mode="json"))
-            response.raise_for_status()
+        response = await self._browser.post(
+            "/inspect", json=task.model_dump(mode="json")
+        )
+        response.raise_for_status()
         result = BrowserResult.model_validate_json(response.content)
         return result.output
 
@@ -74,6 +75,7 @@ app = Application(
     database,
     Logging(),
     Telemetry(),
+    HttpClient(base_url=inject(RunSettings).browser_url),
     QueueProvider(),
     prepare,
     AgentRunner,

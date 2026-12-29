@@ -77,6 +77,10 @@ Pass explicit providers for tests or isolated applications.
 telemetry = Telemetry(tracer_provider=traces, meter_provider=metrics)
 ```
 
-Method and worker spans carry service, operation and transport attributes.
+Application startup, shutdown, method and worker spans carry service, operation
+and transport attributes. The database integration records `database.query`.
+Register `HttpClient(base_url=...)` from `canon.integrations.httpx` and inject
+`httpx.AsyncClient` to reuse a pool and record `http.client` spans. Spans omit
+SQL text, parameter values and request URLs.
 `canon.operations` counts outcomes. `canon.duration` records seconds.
 Use native OpenTelemetry APIs for custom spans inside application services.

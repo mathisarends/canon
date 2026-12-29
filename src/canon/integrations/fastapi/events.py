@@ -8,20 +8,26 @@ from canon.channels import event_name
 from canon.errors import Failure, Problem
 from canon.execution import Call
 from canon.execution.wire import internal_error
+from canon.logging import log_context
 
 from .problems import response
 
 
 class Events(StreamingResponse):
-    def __init__(self, call: Call) -> None:
+    def __init__(self, call: Call, request_id: str) -> None:
         super().__init__(
             (),
             media_type="text/event-stream",
             headers={"cache-control": "no-cache", "x-accel-buffering": "no"},
         )
         self.call = call
+        self.request_id = request_id
 
     async def stream_response(self, send: Send) -> None:
+        with log_context(request_id=self.request_id):
+            await self._write(send)
+
+    async def _write(self, send: Send) -> None:
         started = False
         try:
             async with self.call.open() as stream:

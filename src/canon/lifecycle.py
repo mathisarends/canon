@@ -3,6 +3,7 @@ import inspect
 from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
+from types import TracebackType
 from typing import Any
 
 from dishka import AsyncContainer, Provider, Scope
@@ -10,7 +11,18 @@ from dishka import AsyncContainer, Provider, Scope
 from .di import Boundary, Graph
 from .injection import Reference, source_of
 from .model import DefinitionError, signature
-from .observation import Observer, resolved
+from .observation import Activity, Observer, observe, resolved
+
+
+class Resources(AsyncExitStack):
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> bool | None:
+        with observe(Activity("application.shutdown", "application")):
+            return await super().__aexit__(exc_type, exc, tb)
 
 
 @dataclass(frozen=True, slots=True)

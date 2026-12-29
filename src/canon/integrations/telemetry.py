@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Generator
-from contextlib import AsyncExitStack, contextmanager
+from contextlib import AsyncExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
 from time import perf_counter
 
@@ -60,10 +60,15 @@ class _Spans:
             set_status_on_exception=False,
         ) as span:
             context = span.get_span_context()
-            with log_context(
-                trace_id=trace.format_trace_id(context.trace_id),
-                span_id=trace.format_span_id(context.span_id),
-            ):
+            identifiers = (
+                log_context(
+                    trace_id=trace.format_trace_id(context.trace_id),
+                    span_id=trace.format_span_id(context.span_id),
+                )
+                if context.is_valid
+                else nullcontext()
+            )
+            with identifiers:
                 outcome = "success"
                 try:
                     yield

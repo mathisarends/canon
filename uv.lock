@@ -159,6 +159,9 @@ fastapi = [
     { name = "uvicorn" },
     { name = "websockets" },
 ]
+httpx = [
+    { name = "httpx" },
+]
 logging = [
     { name = "structlog" },
 ]
@@ -192,6 +195,7 @@ requires-dist = [
     { name = "dishka", specifier = ">=1.10,<1.11" },
     { name = "fastapi", marker = "extra == 'fastapi'", specifier = ">=0.165,<1" },
     { name = "fastmcp-slim", extras = ["server"], marker = "extra == 'mcp'", specifier = ">=4.2,<5" },
+    { name = "httpx", marker = "extra == 'httpx'", specifier = ">=0.28,<1" },
     { name = "opentelemetry-api", marker = "extra == 'telemetry'", specifier = ">=1.40,<2" },
     { name = "pydantic", specifier = ">=2.12,<3" },
     { name = "python-multipart", marker = "extra == 'fastapi'", specifier = ">=0.0.20,<1" },
@@ -201,7 +205,7 @@ requires-dist = [
     { name = "uvicorn", marker = "extra == 'fastapi'", specifier = ">=0.53,<1" },
     { name = "websockets", marker = "extra == 'fastapi'", specifier = ">=15" },
 ]
-provides-extras = ["fastapi", "database", "mcp", "telemetry", "logging", "codegen"]
+provides-extras = ["fastapi", "database", "httpx", "mcp", "telemetry", "logging", "codegen"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -54,8 +54,15 @@ class _Logs:
 
     @contextmanager
     def span(self, activity: Activity) -> Generator[None, None, None]:
+        if activity.target is None:
+            yield
+            return
         start = perf_counter()
-        with log_context(operation=activity.operation, transport=activity.transport):
+        context = {"operation": activity.operation, "transport": activity.transport}
+        if activity.transport == "worker":
+            worker, _, job = activity.operation.partition(".")
+            context.update(worker=worker, job=job)
+        with log_context(**context):
             try:
                 yield
             except Failure as error:

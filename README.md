@@ -92,6 +92,7 @@ observe events, cancel work and recover abandoned leases.
 | --- | --- |
 | `fastapi` | FastAPI, Uvicorn, file uploads, SSE and WebSockets |
 | `database` | Async SQLAlchemy. Install the database driver separately. |
+| `httpx` | Application-scoped HTTPX client for outbound requests |
 | `mcp` | FastMCP server |
 | `logging` | Optional structlog support |
 | `telemetry` | OpenTelemetry API |

@@ -9,7 +9,7 @@ from typing import Any, Protocol
 class Activity:
     operation: str
     transport: str
-    target: Callable[..., Any]
+    target: Callable[..., Any] | None = None
 
 
 class Observer(Protocol):

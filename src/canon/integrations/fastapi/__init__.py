@@ -2,6 +2,7 @@ from collections.abc import AsyncGenerator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from inspect import Parameter, Signature
 from typing import Any
+from uuid import uuid4
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -99,9 +100,12 @@ def _endpoint(method: Method, binding: Endpoint) -> Callable[..., Any]:
         call = Call(
             runtime, method, values, context=context, transport=binding.transport
         )
+        request_id = request.headers.get("x-request-id")
+        if not request_id or len(request_id) > 128:
+            request_id = uuid4().hex
         if binding.kind == Kind.STREAM:
-            return Events(call)
-        with log_context(request_id=request.headers.get("x-request-id")):
+            return Events(call, request_id)
+        with log_context(request_id=request_id):
             return await _result(call)
 
     extra = (
