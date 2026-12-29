@@ -125,6 +125,10 @@ Other viewers use the browser defaults unless they supply their own factory.
 Canon collects tracks alongside your listeners and closes the returned peer
 and signaling socket when you call `viewer.close()` or abort the request.
 
+## WebSocket sessions
+
+Use [`connect()`](transports.md#sessions) to share a dedicated WebSocket across typed methods and streams.
+
 ## Extensible JSON bodies
 
 Models that explicitly allow extra properties (`additionalProperties: true`

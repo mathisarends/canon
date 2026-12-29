@@ -5,7 +5,7 @@ from typing import Any
 from pydantic import ConfigDict, TypeAdapter, ValidationError, create_model
 
 from canon.errors import Failure
-from canon.methods import Method
+from canon.methods import Handshake, Method
 
 from .wire import invalid_input
 
@@ -14,7 +14,7 @@ type Arguments = dict[str, object]
 
 
 class Inputs:
-    def __init__(self, method: Method) -> None:
+    def __init__(self, method: Method | Handshake) -> None:
         fields: dict[str, Any] = {}
         for param in method.parameters:
             default = ... if param.default is Parameter.empty else param.default

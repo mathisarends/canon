@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 from inspect import isabstract
 from typing import Any, get_args, get_origin
@@ -15,6 +17,7 @@ from dishka.exception_base import DishkaError
 from canon.model import DefinitionError
 from canon.observation import resolved
 
+from .resolve import gate_value
 from .scoped import Scoped, scoped_factory
 from .sources import Source, sources
 
@@ -26,22 +29,29 @@ class Boundary:
     name: str
     scope: BaseScope
     available: frozenset[Any] = frozenset()
+    session: frozenset[Any] | None = None
+
+    def nested(self, scope: BaseScope) -> Boundary:
+        available = self.available
+        if scope == Scope.SESSION and self.session is not None:
+            available = self.session
+        return Boundary(self.name, scope, available, session=self.session)
 
 
 class Graph:
     def __init__(
-        self, providers: tuple[Provider, ...], contextual: frozenset[Any]
+        self,
+        providers: tuple[Provider, ...],
+        contextual: dict[Any, Scope],
     ) -> None:
-        self.generated = Provider()
+        self.generated = _context_provider(contextual)
         self.providers = (*providers, self.generated)
-        self.contextual = contextual
+        self.contextual = frozenset(contextual)
         self.entries: dict[Any, Source] = {}
         self.used: set[Any] = set()
         self._settings: tuple[Any, ...] = ()
         for provider in providers:
             self._register(provider)
-        for key in contextual:
-            self.generated.from_context(key, scope=Scope.REQUEST)
         self._register(self.generated)
 
     def validate(self) -> None:
@@ -87,7 +97,7 @@ class Graph:
         scope = entry.scope if entry.scope is not None else boundary.scope
         if scope > boundary.scope:
             raise DefinitionError(f"{boundary.scope} cannot hold {scope}: {path}")
-        nested = Boundary(boundary.name, scope, boundary.available)
+        nested = boundary.nested(scope)
         for dependency in entry.dependencies:
             self.require(dependency, nested, (*trail, key))
 
@@ -115,6 +125,16 @@ class Graph:
             if source.target in self.entries:
                 raise DefinitionError(f"Ambiguous providers for {source.target}")
             self.entries[source.target] = source
+
+
+def _context_provider(contextual: dict[Any, Scope]) -> Provider:
+    provider = Provider()
+    for key, scope in contextual.items():
+        if scope == Scope.SESSION:
+            provider.provide(gate_value(key), provides=key, scope=scope, cache=False)
+        else:
+            provider.from_context(key, scope=scope)
+    return provider
 
 
 def _settings(key: Any) -> bool:

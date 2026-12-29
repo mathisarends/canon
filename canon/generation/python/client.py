@@ -1,14 +1,14 @@
 from canon.declarations import Kind
-from canon.generation.names import python_name
-from canon.generation.plan import SDK, Action, Field, Namespace
+from canon.generation.names import pascal, python_name
+from canon.generation.plan import SDK, Action, Connection, Field, Namespace
 
 from .models import annotation, imports
 
 _CLIENT = """
 from typing import Self
 from types import TracebackType
-from contextlib import AbstractAsyncContextManager
-from collections.abc import AsyncIterator
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from collections.abc import AsyncIterator, AsyncGenerator
 import httpx
 from . import models as m
 from .errors import decode
@@ -38,16 +38,22 @@ def render_client(sdk: SDK) -> str:
     if sdk.sockets:
         lines.append(_SOCKET)
     lines.append("_DEFAULT = RequestOptions()")
+    if sdk.sessions:
+        lines.append("from .transport.session import Session")
+        for connection in sdk.sessions.values():
+            lines.extend(_session(connection))
     for section in sdk.root.walk():
         lines.append(f"class {section.symbol}:")
         lines.append("    def __init__(self, transport: Transport) -> None:")
         lines.append("        self._transport = transport")
-        if any(
+        if section.connection or any(
             action.binding.transport in {"ws", "webrtc"}
             for action in section.actions.values()
         ):
             lines.append("        self._sockets = Sockets(transport)")
         lines.extend(_children(section))
+        if section.connection:
+            lines.extend(_connect(section.connection))
         for action in section.actions.values():
             lines.extend(_method(action))
     lines.extend(
@@ -63,6 +69,50 @@ def render_client(sdk: SDK) -> str:
         ]
     )
     return "\n".join(lines)
+
+
+def _session(connection: Connection) -> list[str]:
+    lines: list[str] = []
+    root = connection.members
+    for section in (*root.walk(), root):
+        symbol = pascal(section.path) + "Session"
+        lines.extend(
+            [
+                f"class {symbol}:",
+                "    def __init__(self, session: Session) -> None:",
+                "        self._session = session",
+            ]
+        )
+        for key, child in section.children.items():
+            lines.append(f"        self.{key} = {pascal(child.path)}Session(session)")
+        if section is root:
+            lines.extend(
+                [
+                    "    async def aclose(self) -> None:",
+                    "        await self._session.aclose()",
+                ]
+            )
+        for action in section.actions.values():
+            lines.extend(_method(action))
+    return lines
+
+
+def _connect(connection: Connection) -> list[str]:
+    opening = connection.opening
+    args = [_parameter(field) for field in opening.fields]
+    args.append("options: RequestOptions = _DEFAULT")
+    params = ", ".join(
+        f"{field.name!r}: {python_name(field.name)}" for field in opening.fields
+    )
+    return [
+        "    @asynccontextmanager",
+        f"    async def connect(self, *, {', '.join(args)})"
+        f" -> AsyncGenerator[{connection.symbol}, None]:",
+        f"        params = Params(path={{{params}}})",
+        "        async with self._sockets.connect("
+        f"{opening.binding.path!r}, params, options=options) as session:",
+        f"            yield {connection.symbol}(session)",
+    ]
 
 
 def _children(section: Namespace) -> list[str]:
@@ -90,12 +140,7 @@ def _method(action: Action) -> list[str]:
         ]
     match action.method.kind:
         case Kind.STREAM:
-            body = _stream(action, params)
-            return [
-                f"    async def {signature} -> AsyncIterator[{result}]:",
-                f"        async for item in {body}:",
-                f"            yield {adapter}.validate_python(item)",
-            ]
+            return _stream_method(action, signature, params)
         case Kind.CHANNEL:
             incoming = annotation(action.method.incoming or {})
             return [
@@ -122,6 +167,24 @@ def _method(action: Action) -> list[str]:
             ]
 
 
+def _stream_method(action: Action, signature: str, params: str) -> list[str]:
+    result = annotation(action.method.output)
+    adapter = f"TypeAdapter[{result}]({result})"
+    if action.binding.session:
+        return [
+            f"    def {signature} -> AbstractAsyncContextManager["
+            f"AsyncIterator[{result}]]:",
+            "        return self._session.stream("
+            f"{action.method.name!r}, {params}, {adapter}, options=options)",
+        ]
+    body = _stream(action, params)
+    return [
+        f"    async def {signature} -> AsyncIterator[{result}]:",
+        f"        async for item in {body}:",
+        f"            yield {adapter}.validate_python(item)",
+    ]
+
+
 def _parameter(field: Field) -> str:
     name = python_name(field.name)
     hint = annotation(field.value)
@@ -132,6 +195,10 @@ def _parameter(field: Field) -> str:
 
 def _request(action: Action, params: str) -> str:
     route = action.binding
+    if route.session:
+        return (
+            f"self._session.request({action.method.name!r}, {params}, options=options)"
+        )
     if route.transport == "ws":
         return (
             f"self._sockets.request({route.path!r},"

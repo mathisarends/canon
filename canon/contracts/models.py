@@ -15,6 +15,7 @@ class _Document(BaseModel):
 class Transport(_Document):
     transport: str
     path: str | None = None
+    session: str | None = None
     verb: str | None = None
     status_code: int | None = None
     name: str | None = None

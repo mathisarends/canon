@@ -8,23 +8,25 @@ from canon.declarations import Kind
 from canon.injection import Reference, source_of
 from canon.lifecycle import Integration
 from canon.methods import Method
-from canon.methods.guards import Branch, Check, Rule
+from canon.methods.guards import Branch, Check, Rule, checks
 from canon.model import DefinitionError
 
 from . import Boundary, Graph
 
 
-def context_types(methods: Iterable[Method]) -> frozenset[Any]:
-    keys: set[Any] = {BearerToken}
+def context_types(methods: Iterable[Method]) -> dict[Any, Scope]:
+    keys: dict[Any, Scope] = {BearerToken: Scope.REQUEST}
     for method in methods:
-        keys.update(
-            item.target.output
-            for item in method.checks
-            if item.target.output is not bool
-        )
         for binding in method.bindings:
-            keys.update(binding.context)
-    return frozenset(keys)
+            for key in binding.context:
+                keys[key] = Scope.REQUEST
+        for item in method.checks:
+            if item.target.output is not bool:
+                keys.setdefault(item.target.output, Scope.REQUEST)
+        for item in checks(method.handshake):
+            if item.target.output is not bool:
+                keys[item.target.output] = Scope.SESSION
+    return keys
 
 
 def validate_methods(
@@ -52,18 +54,20 @@ def _validate(graph: Graph, method: Method, replaced: set[Gate]) -> Boundary:
         for binding in method.bindings[1:]:
             common.intersection_update(binding.context)
         available |= common
-    boundary = Boundary(method.name, Scope.REQUEST, available)
-    _resources(method.access, method.name)
+    boundary = Boundary(method.name, Scope.REQUEST, available, session=frozenset())
+    _resources(Branch(Mode.ALL, method.handshake, method.access), method.name)
+    admitted = _path(graph, method.handshake, boundary, replaced=replaced)
+    boundary = Boundary(method.name, Scope.REQUEST, admitted, session=admitted)
     guaranteed = _path(graph, method.access, boundary, replaced=replaced)
     scope = Scope.REQUEST if method.kind == Kind.METHOD else Scope.SESSION
     for key in method.target.dependencies:
         if key in guaranteed:
             continue
-        graph.require(key, Boundary(method.name, scope, guaranteed))
+        graph.require(key, Boundary(method.name, scope, guaranteed, session=admitted))
     timeout = method.contract.timeout
     if isinstance(timeout, Reference):
         graph.require(source_of(timeout), Boundary(method.name, Scope.APP))
-    return Boundary(method.name, Scope.REQUEST, guaranteed)
+    return Boundary(method.name, Scope.REQUEST, guaranteed, session=admitted)
 
 
 type _Producer = tuple[Gate, tuple[object, ...]]
@@ -105,5 +109,7 @@ def _path(
             left = _path(graph, rule.left, boundary, replaced=replaced)
             if rule.mode == Mode.ANY:
                 return left & _path(graph, rule.right, boundary, replaced=replaced)
-            more = Boundary(boundary.name, boundary.scope, left)
+            more = Boundary(
+                boundary.name, boundary.scope, left, session=boundary.session
+            )
             return _path(graph, rule.right, more, replaced=replaced)

@@ -3,7 +3,7 @@ from dataclasses import asdict
 from pydantic.json_schema import JsonSchemaValue
 
 from canon.application import Application
-from canon.declarations import Binding, Kind
+from canon.declarations import Binding, Kind, SessionBinding
 from canon.methods import Method
 from canon.model import DefinitionError
 
@@ -30,7 +30,7 @@ def export(app: Application) -> Manifest:
 
 
 def _operation(method: Method, shapes: Shapes) -> Operation:
-    bindings = tuple(_transport(binding, method.name) for binding in method.bindings)
+    bindings = tuple(_transport(binding, method) for binding in method.bindings)
     incoming = None
     if method.kind == Kind.CHANNEL:
         incoming = shapes.get(f"{method.name}:channel", "validation")
@@ -42,17 +42,22 @@ def _operation(method: Method, shapes: Shapes) -> Operation:
         incoming=incoming,
         bindings=bindings,
         errors=_errors(method, shapes),
-        protected=method.access is not None,
+        protected=method.access is not None or method.handshake is not None,
         idempotent=method.contract.idempotent,
         deprecated=method.contract.deprecated,
     )
 
 
-def _transport(binding: Binding, method: str) -> Transport:
+def _transport(binding: Binding, method: Method) -> Transport:
+    if isinstance(binding, SessionBinding):
+        assert method.session is not None
+        return Transport(
+            transport=binding.transport, path=binding.path, session=method.session.name
+        )
     data = asdict(binding)
     del data["kind"]
     if binding.transport == "mcp" and data.get("name") is None:
-        data["name"] = method
+        data["name"] = method.name
     return Transport.model_validate(data)
 
 

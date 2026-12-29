@@ -14,24 +14,37 @@ def project(manifest: Manifest, format: str) -> str:
         case "canon":
             return manifest.render()
         case "openrpc":
-            return _rpc(manifest)
+            return _openrpc(manifest)
         case "mcp" | "webrtc":
             return _bindings(manifest, format)
         case _:
             raise DefinitionError(f"Unknown projection {format}")
 
 
-def _rpc(document: Manifest) -> str:
+def _openrpc(document: Manifest) -> str:
     methods: list[JsonSchemaValue] = []
     for operation in document.methods:
         if operation.kind not in (Kind.METHOD, Kind.STREAM):
             continue
-        if not any(item.transport == "ws" for item in operation.bindings):
+        binding = next(
+            (item for item in operation.bindings if item.transport == "ws"), None
+        )
+        if binding is None:
             continue
         params = [
             {"name": item.name, "required": item.required, "schema": item.value}
             for item in operation.inputs
+            if not binding.session or item.location != "path"
         ]
+        extra: JsonSchemaValue = {}
+        if binding.session:
+            extra["x-canon-session"] = binding.session
+            extra["x-canon-path"] = binding.path
+            extra["x-canon-path-params"] = {
+                item.name: item.value
+                for item in operation.inputs
+                if item.location == "path"
+            }
         methods.append(
             {
                 "name": operation.name,
@@ -39,6 +52,7 @@ def _rpc(document: Manifest) -> str:
                 "paramStructure": "by-name",
                 "result": {"name": "result", "schema": operation.output},
                 "x-stream": operation.kind == Kind.STREAM,
+                **extra,
             }
         )
     info = {

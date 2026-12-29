@@ -20,6 +20,7 @@ class Identities:
     def __init__(self) -> None:
         self.lock = asyncio.Lock()
         self.values: dict[Gate, object] = {}
+        self.admitted: dict[tuple[Gate, tuple[object, ...]], object] = {}
 
 
 class _Attempt:
@@ -49,10 +50,15 @@ class Admission:
         self._values = values
         self.context = dict(context)
         self._initial = frozenset(context)
-        self._cache: dict[tuple[Gate, tuple[object, ...]], Any] = {}
+        self._cache: dict[tuple[Gate, tuple[object, ...]], Any] = (
+            identities.admitted.copy() if identities is not None else {}
+        )
         self._overrides = {item.gate: item.value for item in overrides}
         self.expires: datetime | None = None
         self._identities = identities
+
+    def retain(self, identities: Identities) -> None:
+        identities.admitted.update(self._cache)
 
     @asynccontextmanager
     async def request(
@@ -87,8 +93,7 @@ class Admission:
         try:
             await self._check(rule.left, attempt)
         except Denied as denied:
-            if self.context.keys() != previous.keys():
-                self._cache = cache
+            self._cache = cache
             await attempt.restart(denied)
             self.context.clear()
             self.context.update(previous)

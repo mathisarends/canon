@@ -76,6 +76,71 @@ result. Send `$/cancel` with `params.id` to cancel an active request.
 Authentication may be cached on the connection. Permissions run on each call.
 Inject `ws.Connection` for socket metadata and `await connection.revoke()`.
 
+### Sessions
+
+Group operations on a dedicated connection. A session gate runs once before
+acceptance. Its typed path arguments belong to `connect()`. Messages cannot
+override them. Feature and method gates still run per operation.
+
+```python
+from canon import gate, inject
+
+
+class BrowserAccess(Feature):
+    @gate()
+    def allowed(self, browser_id: int) -> bool:
+        return browser_id > 0
+
+
+browser = ws.Session("/browser/{browser_id}", requires=BrowserAccess.allowed)
+
+
+class Browser(Feature):
+    @browser.method()
+    def identify(self, connection: ws.Connection = inject()) -> str:
+        return connection.id
+
+    @browser.stream()
+    async def events(self) -> AsyncIterator[int]:
+        yield 1
+```
+
+Share the declaration with features named `browser.keyboard` or
+`browser.tabs`. The first namespace names the session. Use one path and
+access rule for the group. Declare session operations separately from other
+bindings. Use `requires=public` for explicitly public access.
+
+A gate can return a typed value for injection. Return plain data because the
+gate's request scope closes before acceptance. A Dishka provider in
+`Scope.SESSION` can depend on that value, open a resource on first use and
+release it on disconnect. The session closes when its credentials expire.
+
+Each `connect()` opens one socket. Methods and streams share that connection.
+
+```python
+async with client.browser.connect(browser_id=7) as browser:
+    async with browser.events() as events:
+        print(await browser.identify())
+        async for event in events:
+            print(event)
+```
+
+```typescript
+await using browser = await client.browser.connect({ browserId: 7 });
+await using events = await browser.events();
+console.log(await browser.identify());
+for await (const event of events) console.log(event);
+```
+
+TypeScript also supports explicit `events.close()` and `await browser.close()`.
+Opening a stream waits for the server to admit it (`$/open`). If an external
+subscription needs additional setup, have the handler yield a ready event
+after setup. Closing a stream sends `$/cancel` for its ID. Other calls continue.
+A disconnected session fails outstanding operations. Reconnect explicitly.
+The client never replays commands.
+
+### Channels
+
 For an independent duplex protocol, bind a dedicated path. The channel's first
 type is inbound and its second type is outbound from the server's perspective.
 
@@ -119,17 +184,17 @@ The signaling subprotocol is `canon.webrtc.v1`.
 ## Protocol tests
 
 Use the native FastAPI test client to open the connection. For sequential
-requests, pass method references to the RPC helper. It checks response IDs,
+requests, pass method references to the WebSocket test client. It checks response IDs,
 decodes typed results and raises `canon.errors.Failure` for a public problem.
 
 ```python
 from fastapi.testclient import TestClient
 
-from canon.integrations.ws.testing import RpcClient
+from canon.integrations.ws.testing import WebSocketClient
 
 with TestClient(api) as client, client.websocket_connect("/ws") as socket:
-    rpc = RpcClient(app, socket)
-    assert rpc.call(Projects.get, project_id=42) == 42
+    client_ws = WebSocketClient(app, socket)
+    assert client_ws.call(Projects.get, project_id=42) == 42
 ```
 
 For WebRTC, yield a `canon.integrations.webrtc.testing.MemoryPeer` in the

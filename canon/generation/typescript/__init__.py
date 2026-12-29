@@ -28,7 +28,8 @@ def typescript_files(sdk: SDK, *, standalone: bool) -> dict[str, str]:
         'export { ApiError, InterruptedStreamError } from "./transport/values.js";',
     ]
     if sdk.sockets:
-        runtime.append("sockets")
+        runtime.extend(("sockets", "session"))
+        public.append('export type { MessageStream } from "./transport/session.js";')
         public.append('export type { Channel } from "./transport/sockets.js";')
     if "webrtc" in sdk.transports:
         runtime.append("webrtc")
@@ -68,7 +69,7 @@ def _config() -> str:
         "target": "ES2022",
         "module": "NodeNext",
         "moduleResolution": "NodeNext",
-        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "lib": ["ES2022", "DOM", "DOM.Iterable", "ESNext.Disposable"],
         "strict": True,
         "noUncheckedIndexedAccess": True,
         "noUnusedLocals": True,

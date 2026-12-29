@@ -1,5 +1,6 @@
 import inspect
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
@@ -10,6 +11,15 @@ from canon.errors import Failure, Problem
 from canon.injection import Reference, read, source_of
 from canon.methods.handlers import Field, Handler
 from canon.observation import resolved
+
+_gate_context: ContextVar[Mapping[type, object]] = ContextVar("canon_gate_context")
+
+
+def gate_value(key: type) -> Callable[[], object]:
+    def value() -> object:
+        return _gate_context.get()[key]
+
+    return value
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,5 +68,9 @@ class Resolver:
             return read(ref, self.context[key])
         if key is BearerToken:
             raise Failure(Problem("unauthenticated", "Authentication required", 401))
-        value = await self.container.get(key)
+        token = _gate_context.set(self.context)
+        try:
+            value = await self.container.get(key)
+        finally:
+            _gate_context.reset(token)
         return read(ref, resolved(value))

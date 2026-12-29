@@ -4,12 +4,12 @@ from typing import Any
 from fastapi import FastAPI, WebSocket
 
 from canon.declarations import Kind
-from canon.execution.codec import Codec
+from canon.execution.codec import Codec, Inputs
 from canon.methods import Method
 
-from . import Socket
+from . import SessionOperation, Socket
 from .channel import channel
-from .rpc import RPC, Route
+from .dispatch import Dispatcher, Opening, Route
 
 type _Endpoint = Callable[[WebSocket], Coroutine[Any, Any, None]]
 
@@ -19,7 +19,7 @@ def register_sockets(api: FastAPI, methods: tuple[Method, ...]) -> None:
     channels: dict[str, Method] = {}
     for method in methods:
         for binding in method.bindings:
-            if isinstance(binding, Socket):
+            if isinstance(binding, Socket | SessionOperation):
                 if binding.kind == Kind.CHANNEL:
                     channels[binding.path] = method
                 else:
@@ -27,15 +27,18 @@ def register_sockets(api: FastAPI, methods: tuple[Method, ...]) -> None:
                         method, Codec(method)
                     )
     for path, group in groups.items():
-        api.add_api_websocket_route(path, _rpc(group))
+        api.add_api_websocket_route(path, _endpoint(group))
     for path, target in channels.items():
         api.add_api_websocket_route(path, _channel(target))
 
 
-def _rpc(group: Mapping[str, Route]) -> _Endpoint:
+def _endpoint(group: Mapping[str, Route]) -> _Endpoint:
+    handshake = next(iter(group.values())).method.session
+    opening = Opening(handshake, Inputs(handshake)) if handshake else None
+
     async def dispatch(socket: WebSocket) -> None:
-        rpc = RPC(socket, group)
-        await rpc.serve()
+        dispatcher = Dispatcher(socket, group, opening)
+        await dispatcher.serve()
 
     return dispatch
 

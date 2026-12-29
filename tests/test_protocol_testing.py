@@ -15,7 +15,7 @@ from canon.integrations import webrtc, ws
 from canon.integrations.fastapi import create_app
 from canon.integrations.webrtc import Answer, ConnectionState, IceComplete, Offer, Peer
 from canon.integrations.webrtc.testing import MemoryPeer
-from canon.integrations.ws.testing import RpcClient
+from canon.integrations.ws.testing import WebSocketClient
 from canon.testing import instance
 from tests.fixtures.live import serve
 
@@ -79,9 +79,9 @@ def test_tenant_dependent_identity_is_not_cached_on_socket() -> None:
         TestClient(create_app(app)) as client,
         client.websocket_connect("/ws") as socket,
     ):
-        rpc = RpcClient(app, socket)
-        assert rpc.call(Accounts.current, tenant_id=1) == 1
-        assert rpc.call(Accounts.current, tenant_id=2) == 2
+        client_ws = WebSocketClient(app, socket)
+        assert client_ws.call(Accounts.current, tenant_id=1) == 1
+        assert client_ws.call(Accounts.current, tenant_id=2) == 2
 
 
 def test_sequential_rpc_helper_uses_method_references() -> None:
@@ -90,13 +90,13 @@ def test_sequential_rpc_helper_uses_method_references() -> None:
         TestClient(create_app(app)) as client,
         client.websocket_connect("/ws") as socket,
     ):
-        rpc = RpcClient(app, socket)
-        assert assert_type(rpc.call(Live.get, job_id=3), str) == "3"
-        assert assert_type(rpc.call(Live.count), int) == 2
-        with closing(rpc.stream(Live.changes)) as events:
+        client_ws = WebSocketClient(app, socket)
+        assert assert_type(client_ws.call(Live.get, job_id=3), str) == "3"
+        assert assert_type(client_ws.call(Live.count), int) == 2
+        with closing(client_ws.stream(Live.changes)) as events:
             assert assert_type(next(events), int) == 1
         with pytest.raises(Failure) as failure:
-            rpc.call(Live.get, job_id=-1)
+            client_ws.call(Live.get, job_id=-1)
         assert failure.value.problem.code == "unknown_job"
 
 

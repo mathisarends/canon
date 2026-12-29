@@ -1,11 +1,13 @@
 import asyncio
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from functools import partial
 from typing import Literal
 
 from dishka import AsyncContainer, Scope
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
+from starlette.responses import JSONResponse
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from canon.application import Runtime
@@ -13,11 +15,11 @@ from canon.channels import event_name
 from canon.declarations import Kind
 from canon.errors import Failure, Problem
 from canon.execution import Call
-from canon.execution.access import Identities
-from canon.execution.codec import Codec
-from canon.execution.wire import credentials, internal_error
+from canon.execution.access import Admission, Identities
+from canon.execution.codec import Arguments, Codec, Inputs
+from canon.execution.wire import credentials, internal_error, invalid_input
 from canon.logging import log_context
-from canon.methods import Method
+from canon.methods import Handshake, Method
 
 from . import Connection
 
@@ -36,8 +38,16 @@ class Route:
     codec: Codec
 
 
-class RPC:
-    def __init__(self, socket: WebSocket, routes: Mapping[str, Route]) -> None:
+@dataclass(frozen=True, slots=True)
+class Opening:
+    handshake: Handshake
+    inputs: Inputs
+
+
+class Dispatcher:
+    def __init__(
+        self, socket: WebSocket, routes: Mapping[str, Route], opening: Opening | None
+    ) -> None:
         self._socket = socket
         self._connection = Connection(socket)
         self._routes = routes
@@ -45,11 +55,62 @@ class RPC:
         self._active: dict[int | str, asyncio.Task[None]] = {}
         self._identities = Identities()
         self._writer = asyncio.Lock()
+        self._context: dict[type, object] = dict(
+            credentials(socket.headers.get("authorization"))
+        )
+        self._context[Connection] = self._connection
+        self._path: Arguments = {}
+        self._opening = opening
 
     async def serve(self) -> None:
+        try:
+            expires = await self._admit()
+        except Failure as error:
+            await self._reject(error.problem)
+            return
+        except Exception as error:  # noqa: BLE001 -- Sanitize provider and gate failures before accepting the socket.
+            problem = internal_error()
+            assert self._opening is not None
+            for mapping in self._opening.handshake.errors:
+                if isinstance(error, mapping.exceptions):
+                    problem = mapping.render(error)
+                    break
+            await self._reject(problem)
+            return
+        lifetime = (expires - datetime.now(UTC)).total_seconds() if expires else None
         await self._socket.accept()
+        limit = asyncio.timeout(lifetime)
+        try:
+            async with limit:
+                await self._dispatch()
+        except TimeoutError:
+            if not limit.expired():
+                raise
+            await self._socket.close(4401, "credentials_expired")
+
+    async def _reject(self, problem: Problem) -> None:
+        scope = self._socket.scope
+        if "websocket.http.response" in scope.get("extensions", {}):
+            await self._socket.send_denial_response(
+                JSONResponse(asdict(problem), status_code=problem.status)
+            )
+        else:
+            await self._socket.close(1008, problem.code)
+
+    async def _admit(self) -> datetime | None:
+        opening = self._opening
+        if opening is None:
+            return None
+        self._path = opening.inputs.parse(self._socket.path_params)
+        admission = Admission(self._path, self._context, self._runtime.plan.overrides)
+        async with admission.request(opening.handshake.access, self._runtime.container):
+            self._context.update(admission.context)
+        admission.retain(self._identities)
+        return admission.expires
+
+    async def _dispatch(self) -> None:
         session = self._runtime.container(
-            scope=Scope.SESSION, lock_factory=asyncio.Lock
+            context=self._context, scope=Scope.SESSION, lock_factory=asyncio.Lock
         )
         with log_context(connection_id=self._connection.id):
             async with session, asyncio.TaskGroup() as group:
@@ -119,23 +180,22 @@ class RPC:
     async def _invoke(
         self, request: _Request, session: AsyncContainer, route: Route
     ) -> None:
-        connection = self._connection
-        context: dict[type, object] = dict(
-            credentials(connection.headers.get("authorization"))
-        )
-        context[Connection] = self._connection
-        values = route.codec.parse(request.params)
+        if request.params.keys() & self._path.keys():
+            raise Failure(invalid_input())
+        values = route.codec.parse({**request.params, **self._path})
         call = Call(
             self._runtime,
             route.method,
             values,
-            context=context,
+            context=self._context,
             session=session,
             transport="ws",
             identities=self._identities,
         )
         async with call.open() as value:
             if route.method.kind == Kind.STREAM:
+                if self._opening:
+                    await self._send({"method": "$/open", "params": {"id": request.id}})
                 async for event in value:
                     payload = {
                         "id": request.id,

@@ -7,7 +7,7 @@ from canon.generation.plan import Action, Field
 from .models import conversion, property_type
 
 
-def signature(action: Action) -> str:
+def signature(action: Action, *, connect: bool = False) -> str:
     declarations = [
         property_type(camel(item.name), item.value, required=item.required)
         for item in action.fields
@@ -22,11 +22,18 @@ def signature(action: Action) -> str:
         )
         args.append(f"input: {{ {fields} }}" + ("" if required else " = {}"))
     args.append("options: " + options + " = {}")
-    return f"{camel(action.name)}({', '.join(args)})"
+    name = "connect" if connect else camel(action.name)
+    return f"{name}({', '.join(args)})"
 
 
-def parameters(action: Action) -> str:
+def parameters(action: Action, *, connect: bool = False) -> str:
     fields = action.fields
+    if connect:
+        return (
+            "{path: {"
+            + ", ".join(f"{json.dumps(item.name)}: {_value(item)}" for item in fields)
+            + "}}"
+        )
     if action.binding.transport == "ws" and action.method.kind != Kind.CHANNEL:
         return _payload(fields)
     pairs: list[str] = []
