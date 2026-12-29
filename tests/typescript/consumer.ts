@@ -76,5 +76,17 @@ channel.close();
 
 const openViewer: () => Promise<ViewerSession> = projects.view;
 equal(typeof openViewer, "function");
+const cancelled = new Error("Viewer cancelled");
+try {
+  await projects.view({
+    signal: AbortSignal.abort(cancelled),
+    createPeerConnection(config) {
+      return new RTCPeerConnection({ ...config, iceTransportPolicy: "relay" });
+    },
+  });
+  throw new Error("Expected cancellation");
+} catch (error) {
+  equal(error, cancelled);
+}
 equal("secretTool" in projects, false);
 console.log("TypeScript client passed against live Canon");

@@ -165,6 +165,10 @@ test("a stream must end explicitly", async () => {
   );
 });
 
+const iceServers = [
+  { urls: "turn:relay.example.test", username: "viewer", credential: "ticket" },
+];
+
 class Socket extends EventTarget {
   static OPEN = 1;
   static last;
@@ -180,7 +184,7 @@ class Socket extends EventTarget {
       if (protocol)
         this.receive({
           type: "session",
-          iceServers: [],
+          iceServers,
           offerer: "browser",
           video: "sendonly",
           audio: "inactive",
@@ -226,10 +230,12 @@ test("abort a ticket-authenticated channel and close the socket", async (t) => {
   assert.equal(Socket.last.readyState, 3);
 });
 
-test("browser offer precedes ICE, viewer exposes tracks, frames, stats and cleanup", async (t) => {
-  class Peer {
+function mockWebRTC(t) {
+  class Peer extends EventTarget {
     static instance;
-    constructor() {
+    constructor(config) {
+      super();
+      this.config = config;
       Peer.instance = this;
     }
     addTransceiver(kind, options) {
@@ -240,13 +246,22 @@ test("browser offer precedes ICE, viewer exposes tracks, frames, stats and clean
       return { type: "offer", sdp: "sdp" };
     }
     async setLocalDescription() {
-      this.onicecandidate({
-        candidate: {
-          candidate: "candidate",
-          toJSON: () => ({ candidate: "a", sdpMid: "0" }),
-        },
-      });
-      this.onicecandidate({ candidate: null });
+      this.dispatchEvent(
+        Object.assign(new Event("icecandidate"), {
+          candidate: {
+            candidate: "candidate",
+            toJSON: () => ({ candidate: "a", sdpMid: "0" }),
+          },
+        }),
+      );
+      this.dispatchEvent(
+        Object.assign(new Event("icecandidate"), { candidate: null }),
+      );
+    }
+    receiveTrack(track, receiver = {}) {
+      this.dispatchEvent(
+        Object.assign(new Event("track"), { track, receiver, streams: [] }),
+      );
     }
     async setRemoteDescription(offer) {
       this.answer = offer;
@@ -270,6 +285,11 @@ test("browser offer precedes ICE, viewer exposes tracks, frames, stats and clean
     delete globalThis.RTCPeerConnection;
     delete globalThis.MediaStream;
   });
+  return Peer;
+}
+
+test("browser offer precedes ICE, viewer exposes tracks, frames, stats and cleanup", async (t) => {
+  const Peer = mockWebRTC(t);
   const viewer = await connectViewer({ baseUrl }, "/view", {}, {}, decode);
   assert.equal(Socket.last.protocol, "canon.webrtc.v1");
   assert.deepEqual(Socket.last.frames, [
@@ -278,7 +298,7 @@ test("browser offer precedes ICE, viewer exposes tracks, frames, stats and clean
     { type: "ice_complete" },
   ]);
   Socket.last.receive({ type: "answer", sdp: "remote" });
-  Peer.instance.ontrack({ track: "video", streams: [] });
+  Peer.instance.receiveTrack("video");
   assert.deepEqual(viewer.stream.tracks, ["video"]);
   assert.deepEqual(viewer.streams, [viewer.stream]);
   await viewer.waitForFirstFrame();
@@ -287,4 +307,92 @@ test("browser offer precedes ICE, viewer exposes tracks, frames, stats and clean
   await viewer.closed;
   assert.equal(Socket.last.readyState, 3);
   assert.equal(Peer.instance.signalingState, "closed");
+});
+
+test("a relay viewer keeps its ICE credentials and listeners separate from a default viewer", async (t) => {
+  const Peer = mockWebRTC(t);
+  const controller = new AbortController();
+  const createPeerConnection = t.mock.fn((config) => {
+    const peer = new Peer({ ...config, iceTransportPolicy: "relay" });
+    peer.addEventListener("track", ({ receiver }) => {
+      receiver.jitterBufferTarget = 0;
+    });
+    return peer;
+  });
+  const relay = await connectViewer(
+    { baseUrl },
+    "/view",
+    {},
+    { createPeerConnection, signal: controller.signal },
+    decode,
+  );
+  const relaySocket = Socket.last;
+  const relayPeer = Peer.instance;
+  const viewer = await connectViewer({ baseUrl }, "/view", {}, {}, decode);
+  const defaultPeer = Peer.instance;
+  assert.equal(createPeerConnection.mock.callCount(), 1);
+  assert.deepEqual(relayPeer.config, {
+    iceServers,
+    iceTransportPolicy: "relay",
+  });
+  assert.deepEqual(defaultPeer.config, { iceServers });
+  assert.deepEqual(relaySocket.frames, Socket.last.frames);
+  const receiver = {};
+  relayPeer.receiveTrack("video", receiver);
+  assert.equal(receiver.jitterBufferTarget, 0);
+  assert.deepEqual(relay.stream.tracks, ["video"]);
+  assert.deepEqual(viewer.stream.tracks, []);
+
+  controller.abort();
+  await assert.rejects(relay.closed, { name: "AbortError" });
+  assert.equal(relayPeer.signalingState, "closed");
+  assert.equal(relaySocket.readyState, 3);
+  assert.equal(Socket.last.readyState, Socket.OPEN);
+  viewer.close();
+  await viewer.closed;
+  assert.equal(defaultPeer.signalingState, "closed");
+  assert.equal(Socket.last.readyState, 3);
+});
+
+test(
+  "abort releases a custom peer while its offer is pending",
+  { timeout: 2000 },
+  async (t) => {
+    const Peer = mockWebRTC(t);
+    const controller = new AbortController();
+    const started = Promise.withResolvers();
+    const options = {
+      signal: controller.signal,
+      createPeerConnection(config) {
+        const peer = new Peer(config);
+        peer.createOffer = () => {
+          started.resolve();
+          return new Promise(() => {});
+        };
+        return peer;
+      },
+    };
+    const opening = connectViewer({ baseUrl }, "/view", {}, options, decode);
+    await started.promise;
+    controller.abort();
+    await assert.rejects(opening, { name: "AbortError" });
+    assert.equal(Peer.instance.signalingState, "closed");
+    assert.equal(Socket.last.readyState, 3);
+  },
+);
+
+test("a failed peer factory closes signaling and propagates the original error", async (t) => {
+  mockWebRTC(t);
+  const failure = new Error("Cannot create peer");
+  const options = {
+    createPeerConnection() {
+      throw failure;
+    },
+  };
+  await assert.rejects(
+    connectViewer({ baseUrl }, "/view", {}, options, decode),
+    (error) => error === failure,
+  );
+  assert.deepEqual(Socket.last.frames, []);
+  assert.equal(Socket.last.readyState, 3);
 });

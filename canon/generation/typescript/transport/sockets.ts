@@ -16,7 +16,7 @@ type Packet = Record<string, unknown>;
 export class Connection {
   private readonly socket: WebSocket;
   private readonly queue: unknown[] = [];
-  private readonly signal: AbortSignal | undefined;
+  readonly signal: AbortSignal | undefined;
   private ended = false;
   private failure: unknown;
   private wake: (() => void) | undefined;
