@@ -164,11 +164,17 @@ def _params(action: Action) -> str:
             args.append(f"{target}={_mapping(selected)}")
     body = [field for field in action.fields if field.location == "body"]
     if body:
-        if len(body) == 1 and body[0].group is None:
-            args.append(f"body={python_name(body[0].name)}")
-        else:
-            args.append(f"body=fields({_mapping(body)})")
+        args.append(f"body={_body(body, action.body_key)}")
     return "Params(" + ", ".join(args) + ")"
+
+
+def _body(body: list[Field], key: str | None) -> str:
+    value = (
+        python_name(body[0].name)
+        if len(body) == 1 and body[0].group is None
+        else f"fields({_mapping(body)})"
+    )
+    return value if key is None else f"fields({{{key!r}: {value}}})"
 
 
 def _payload(fields: tuple[Field, ...]) -> str:

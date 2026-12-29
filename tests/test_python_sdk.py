@@ -42,6 +42,10 @@ async def test_generated_client_against_asgi(
             project_id=project_id, display_name="Example", description=None
         )
         assert second.description is None
+        assert (
+            await projects.rename(display_name="New", trace_key="test", owner_id=3)
+            == "New:test:3"
+        )
         with pytest.raises(sdk.ProjectLimitReached) as failure:
             await projects.create(project_id=project_id, display_name="full")
         assert failure.value.data.limit == 3

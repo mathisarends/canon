@@ -30,6 +30,7 @@ class Input(_Document):
     required: bool
     location: str
     value: JsonSchemaValue
+    embedded: bool = False
 
 
 class ErrorSpec(_Document):

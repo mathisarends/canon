@@ -31,6 +31,13 @@ class Action:
     def name(self) -> str:
         return self.method.name.rsplit(".", 1)[-1]
 
+    @property
+    def body_key(self) -> str | None:
+        body = [item for item in self.method.inputs if item.location == "body"]
+        if len(body) == 1 and body[0].embedded:
+            return body[0].wire_name
+        return None
+
 
 class Namespace:
     def __init__(self, path: str) -> None:

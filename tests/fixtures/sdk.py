@@ -3,9 +3,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
+from fastapi import Body, Header, Query
 from pydantic import BaseModel, Field
 
 from canon import Application, Channel, Feature, contract, public
@@ -70,6 +71,15 @@ class Projects(Feature, name="workspace.projects", requires=public):
             price=Decimal("3.01"),
             status=Status.OPEN,
         )
+
+    @http.patch("/projects")
+    def rename(
+        self,
+        body: Annotated[CreateProject, Body(embed=True, alias="project")],
+        trace_key: Annotated[str, Header(alias="X-Trace")],
+        owner_id: Annotated[int, Query(alias="owner")],
+    ) -> str:
+        return f"{body.display_name}:{trace_key}:{owner_id}"
 
     @http.sse("/events")
     @ws.stream()

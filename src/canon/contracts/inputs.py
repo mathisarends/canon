@@ -37,6 +37,7 @@ def inputs(
                 required=param.default is Parameter.empty,
                 location=location,
                 value=schema,
+                embedded=getattr(hint, "embed", None) is True,
             )
         )
     return tuple(result)

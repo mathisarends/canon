@@ -30,6 +30,10 @@ equal(
   null,
 );
 equal((await projects.list()).length, 0);
+equal(
+  await projects.rename({ displayName: "New", traceKey: "test", ownerId: 3 }),
+  "New:test:3",
+);
 try {
   await projects.create({ ...input, displayName: "full" });
   throw new Error("Expected an error");

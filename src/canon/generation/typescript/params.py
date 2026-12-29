@@ -46,6 +46,8 @@ def parameters(action: Action) -> str:
             if len(body) == 1 and body[0].group is None
             else _mapping(body)
         )
+        if (key := action.body_key) is not None:
+            value = "{" + json.dumps(key) + ": " + value + "}"
         pairs.append("body: " + value)
     return "{" + ", ".join(pairs) + "}"
 
