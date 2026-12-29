@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
+from functools import partial
 from typing import Literal
 
 from dishka import AsyncContainer, Scope
@@ -71,14 +72,14 @@ class RPC:
             return
         if request.method == "$/cancel":
             active_id = request.params.get("id")
-            if not isinstance(active_id, (str, int)):
+            if not isinstance(active_id, (str, int)) or isinstance(active_id, bool):
                 await self._error(request.id, -32602, "Invalid cancellation")
                 return
-            task = self._active.get(active_id)
+            task = self._active.pop(active_id, None)
             if task is not None:
                 task.cancel()
             return
-        if request.id is None or request.id in self._active:
+        if request.id is None or self._busy(request.id):
             await self._error(request.id, -32600, "Invalid Request")
             return
         route = self._routes.get(request.method)
@@ -87,6 +88,15 @@ class RPC:
             return
         task = group.create_task(self._respond(request, session, route))
         self._active[request.id] = task
+        task.add_done_callback(partial(self._finished, request.id))
+
+    def _busy(self, request_id: int | str) -> bool:
+        task = self._active.get(request_id)
+        return task is not None and not task.done()
+
+    def _finished(self, request_id: int | str, task: asyncio.Task[None]) -> None:
+        if self._active.get(request_id) is task:
+            del self._active[request_id]
 
     async def _respond(
         self, request: _Request, session: AsyncContainer, route: Route
@@ -105,8 +115,6 @@ class RPC:
             await self._error(
                 request.id, -32603, "Internal error", problem=internal_error()
             )
-        finally:
-            self._active.pop(request.id, None)
 
     async def _invoke(
         self, request: _Request, session: AsyncContainer, route: Route

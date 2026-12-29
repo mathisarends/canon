@@ -55,6 +55,7 @@ class Method:
 def methods(features: Iterable[type[Feature]]) -> tuple[Method, ...]:
     found: dict[str, Method] = {}
     routes: set[str] = set()
+    groups: set[str] = set()
     for feature in features:
         for fn in functions(feature):
             spec = declared(fn)
@@ -72,7 +73,13 @@ def methods(features: Iterable[type[Feature]]) -> tuple[Method, ...]:
                 if route in routes:
                     raise DefinitionError(f"Duplicate binding {route}")
                 routes.add(route)
+                group = binding.group()
+                if group is not None:
+                    groups.add(group)
             found[method.name] = method
+    conflict = routes & groups
+    if conflict:
+        raise DefinitionError(f"Duplicate binding {min(conflict)}")
     return tuple(found.values())
 
 
@@ -107,6 +114,8 @@ def _kind(target: Handler, endpoints: tuple[Binding, ...]) -> Kind:
         raise DefinitionError(f"Incompatible bindings on {target.fn}")
     if (kind == Kind.CHANNEL) != (target.channel is not None):
         raise DefinitionError(f"Expected a matching Channel binding on {target.fn}")
+    if kind == Kind.CHANNEL and target.output is not type(None):
+        raise DefinitionError(f"Channel handler must return None: {target.fn}")
     stream = get_origin(target.output) in (AsyncIterator, AsyncGenerator, AsyncIterable)
     if stream != (kind in (Kind.STREAM, Kind.PEER)):
         raise DefinitionError(f"Expected a matching stream binding on {target.fn}")

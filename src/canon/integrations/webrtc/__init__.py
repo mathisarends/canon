@@ -9,6 +9,7 @@ from dishka import Scope
 from canon.declarations import Binding, Kind
 from canon.di import Boundary, Graph
 from canon.injection import Reference
+from canon.integrations.paths import template
 from canon.integrations.ws import Connection
 from canon.lifecycle import Integration
 from canon.model import DefinitionError, signature
@@ -106,12 +107,8 @@ class VideoBinding(Binding):
     context: ClassVar[tuple[type, ...]] = (Connection,)
 
     def route(self, name: str, inputs: tuple[str, ...]) -> str:
-        if not self.path.startswith("/") or "?" in self.path:
-            raise DefinitionError(f"Invalid WebRTC path {self.path}")
-        for part in self.path.split("/"):
-            if part.startswith("{") and part[1:-1] not in inputs:
-                raise DefinitionError(f"Unknown path parameter {part} on {name}")
-        return f"ws {self.path}"
+        normalized = template(self.path, inputs, name)
+        return f"ws {normalized}"
 
 
 def connect(

@@ -55,6 +55,9 @@ class Binding:
     def route(self, name: str, _inputs: tuple[str, ...], /) -> str:
         return f"{self.transport} {name}"
 
+    def group(self) -> str | None:
+        return None
+
     def __call__[F: Callable[..., Any]](self, fn: F) -> F:
         fn.__dict__["__canon_bindings__"] = (self, *bindings(fn))
         return fn

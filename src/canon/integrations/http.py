@@ -1,4 +1,3 @@
-import re
 from dataclasses import dataclass
 from http import HTTPMethod, HTTPStatus
 from typing import ClassVar
@@ -7,7 +6,8 @@ from fastapi import Request, Response, UploadFile as Upload
 from starlette.responses import FileResponse as Download
 
 from canon.declarations import Binding, Kind
-from canon.model import DefinitionError
+
+from .paths import template
 
 __all__ = [
     "Download",
@@ -22,8 +22,6 @@ __all__ = [
     "sse",
 ]
 
-_PARAMETER = re.compile(r"\{([a-zA-Z_]\w*)\}")
-
 
 @dataclass(frozen=True, slots=True)
 class Endpoint(Binding):
@@ -33,14 +31,7 @@ class Endpoint(Binding):
     context: ClassVar[tuple[type, ...]] = (Request, Response)
 
     def route(self, name: str, inputs: tuple[str, ...]) -> str:
-        if not self.path.startswith("/") or "?" in self.path or "#" in self.path:
-            raise DefinitionError(f"Invalid path for {name}: {self.path}")
-        for param in _PARAMETER.findall(self.path):
-            if param not in inputs:
-                raise DefinitionError(f"{name} has no input for path parameter {param}")
-        normalized = _PARAMETER.sub(":", self.path)
-        if "{" in normalized or "}" in normalized:
-            raise DefinitionError(f"Invalid path parameter in {self.path}")
+        normalized = template(self.path, inputs, name)
         return f"{self.verb} {normalized}"
 
 

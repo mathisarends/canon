@@ -4,7 +4,7 @@ from typing import Any, get_args
 
 from dishka import Scope
 from pydantic import TypeAdapter, ValidationError
-from starlette.websockets import WebSocket, WebSocketDisconnect
+from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
 from canon.application import Runtime
 from canon.channels import Channel
@@ -53,7 +53,7 @@ async def channel(socket: WebSocket, method: Method, codec: Codec) -> None:
     except Exception:  # noqa: BLE001 -- Hide application exceptions on the socket.
         await _close(socket, internal_error())
     else:
-        if not connection.revoked:
+        if not connection.revoked and socket.client_state == WebSocketState.CONNECTED:
             await socket.close()
 
 
@@ -63,8 +63,7 @@ async def _serve(
     runtime: Runtime = socket.app.state.canon
     context: dict[type, object] = dict(credentials(socket.headers.get("authorization")))
     context[Connection] = connection
-    supplied = {**socket.query_params, **socket.path_params}
-    values = codec.parse(supplied)
+    values = codec.handshake(socket.query_params, socket.path_params)
     param = method.target.channel
     assert param is not None
     values[param.name] = Messages(socket, method)

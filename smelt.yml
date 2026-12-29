@@ -43,15 +43,15 @@ architecture:
       may_depend_on: [model, methods, wiring, workers]
     http:
       modules: [canon.integrations.http, canon.integrations.fastapi]
-      may_depend_on: [model, methods, wiring, composition, workers, execution, sockets, webrtc]
+      may_depend_on: [model, methods, wiring, composition, workers, execution, sockets, webrtc, integrations]
       third_party: {allow: [fastapi, starlette, pydantic, dishka]}
     sockets:
       modules: [canon.integrations.ws]
-      may_depend_on: [model, methods, wiring, composition, execution]
+      may_depend_on: [model, methods, wiring, composition, execution, integrations]
       third_party: {allow: [fastapi, starlette, pydantic, dishka]}
     webrtc:
       modules: [canon.integrations.webrtc]
-      may_depend_on: [model, methods, wiring, composition, execution, sockets]
+      may_depend_on: [model, methods, wiring, composition, execution, sockets, integrations]
       third_party: {allow: [fastapi, starlette, pydantic, dishka]}
     mcp:
       modules: [canon.integrations.mcp]

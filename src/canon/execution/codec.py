@@ -22,6 +22,11 @@ class Inputs:
         config = ConfigDict(extra="forbid")
         self.inputs = create_model("Arguments", __config__=config, **fields)
 
+    def handshake(self, query: Mapping[str, str], path: Mapping[str, Any]) -> Arguments:
+        declared = self.inputs.model_fields
+        supplied = {key: value for key, value in query.items() if key in declared}
+        return self.parse({**supplied, **path})
+
     def parse(self, values: Mapping[str, Any]) -> Arguments:
         try:
             model = self.inputs.model_validate(values)

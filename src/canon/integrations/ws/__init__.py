@@ -5,6 +5,7 @@ from uuid import uuid4
 from starlette.websockets import WebSocket
 
 from canon.declarations import Binding, Kind
+from canon.integrations.paths import template
 from canon.model import DefinitionError
 
 __all__ = ["Connection", "connect", "method", "stream"]
@@ -31,16 +32,15 @@ class Socket(Binding):
     context: ClassVar[tuple[type, ...]] = (Connection,)
 
     def route(self, name: str, inputs: tuple[str, ...]) -> str:
-        if not self.path.startswith("/") or "?" in self.path:
-            raise DefinitionError(f"Invalid WebSocket path {self.path}")
+        normalized = template(self.path, inputs, name)
         if self.kind == Kind.CHANNEL:
-            for part in self.path.split("/"):
-                if part.startswith("{") and part[1:-1] not in inputs:
-                    raise DefinitionError(f"Unknown path parameter {part} on {name}")
-            return f"ws {self.path}"
+            return f"ws {normalized}"
         if "{" in self.path:
             raise DefinitionError("WebSocket method inputs belong to the message")
         return f"ws {self.path} {name}"
+
+    def group(self) -> str | None:
+        return None if self.kind == Kind.CHANNEL else f"ws {self.path}"
 
 
 def method(path: str = "/ws") -> Socket:

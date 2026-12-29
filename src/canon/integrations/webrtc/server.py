@@ -45,7 +45,7 @@ def _endpoint(
         selected = SUBPROTOCOL if SUBPROTOCOL in protocols else None
         await socket.accept(subprotocol=selected)
         try:
-            params = inputs.parse({**socket.query_params, **socket.path_params})
+            params = inputs.handshake(socket.query_params, socket.path_params)
             runtime: Runtime = socket.app.state.canon
             context: dict[type, object] = dict(
                 credentials(socket.headers.get("authorization"))

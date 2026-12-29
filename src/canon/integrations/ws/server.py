@@ -6,7 +6,6 @@ from fastapi import FastAPI, WebSocket
 from canon.declarations import Kind
 from canon.execution.codec import Codec
 from canon.methods import Method
-from canon.model import DefinitionError
 
 from . import Socket
 from .channel import channel
@@ -27,8 +26,6 @@ def register_sockets(api: FastAPI, methods: tuple[Method, ...]) -> None:
                     groups.setdefault(binding.path, {})[method.name] = Route(
                         method, Codec(method)
                     )
-    if groups.keys() & channels.keys():
-        raise DefinitionError("A channel needs its own path")
     for path, group in groups.items():
         api.add_api_websocket_route(path, _rpc(group))
     for path, target in channels.items():
