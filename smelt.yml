@@ -26,8 +26,15 @@ architecture:
       third_party: {allow: [dishka, pydantic]}
     composition:
       modules: [canon.application]
+      may_depend_on: [model, methods, wiring, workers]
+      third_party: {allow: [dishka]}
+    workers:
+      modules: [canon.workers]
       may_depend_on: [model, methods, wiring]
       third_party: {allow: [dishka]}
+    integrations:
+      modules: [canon.integrations]
+      may_depend_on: [model, methods, wiring, workers]
     execution:
       modules: [canon.execution]
       may_depend_on: [model, methods, wiring, composition]

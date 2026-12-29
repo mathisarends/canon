@@ -15,6 +15,8 @@ from canon.di.sources import combine, constant, sources
 from canon.lifecycle import ApplicationInfo, Hook, Integration, Shutdown
 from canon.methods import Method, methods
 from canon.model import DefinitionError
+from canon.workers import Workloads
+from canon.workers.jobs import Job, jobs
 
 type Component = type[Feature] | type[Worker] | Integration | Provider | Hook
 
@@ -25,6 +27,9 @@ class Runtime:
     shutdown: Shutdown
     plan: Plan
 
+    def workers(self) -> Workloads:
+        return Workloads(self.container, self.shutdown, self.plan.workers)
+
 
 @dataclass(frozen=True, slots=True)
 class Plan:
@@ -32,7 +37,7 @@ class Plan:
     methods: tuple[Method, ...]
     integrations: tuple[Integration, ...]
     hooks: tuple[Hook, ...]
-    workers: tuple[type[Worker], ...]
+    workers: tuple[Job, ...]
     graph: Graph
     overrides: tuple[Override, ...]
 
@@ -61,6 +66,12 @@ class Application:
         for component in self.components:
             items.add(component)
         return items.compile(self.info, self._overrides)
+
+    async def run(self) -> None:
+        if not self.plan.workers:
+            raise DefinitionError("No workers registered")
+        async with self.open() as runtime, runtime.workers():
+            await runtime.shutdown.wait()
 
     @asynccontextmanager
     async def open(self) -> AsyncGenerator[Runtime, None]:
@@ -113,6 +124,7 @@ class _Components:
         self._providers.extend((defaults, constant(ApplicationInfo, info)))
         combined = combine(tuple(self._providers), providers)
         graph = Graph(combined, context_types(operations))
+        workloads = jobs(self._workers, graph)
         validate_methods(graph, operations, gates)
         for integration in self._integrations:
             integration.validate(graph)
@@ -128,7 +140,7 @@ class _Components:
             operations,
             tuple(self._integrations),
             tuple(self._hooks),
-            tuple(self._workers),
+            workloads,
             graph,
             gates,
         )
