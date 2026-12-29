@@ -18,25 +18,23 @@ from canon.integrations.ws import Connection
 from canon.methods import Method
 from canon.model import signature
 
-from . import SUBPROTOCOL, VideoBinding, WebRTC
+from . import SUBPROTOCOL, Signaling, VideoBinding, WebRTC
 from .negotiation import Negotiation
 from .peer import IceServer, InvalidCandidate, InvalidOffer
 
 
 def register_peers(api: FastAPI, plan: Plan) -> None:
-    config = next(
-        (item for item in plan.integrations if isinstance(item, WebRTC)), WebRTC()
-    )
+    configured = any(isinstance(item, WebRTC) for item in plan.integrations)
     for method in plan.methods:
         for binding in method.bindings:
             if isinstance(binding, VideoBinding):
                 api.add_api_websocket_route(
-                    binding.path, _endpoint(method, binding, config)
+                    binding.path, _endpoint(method, binding, configured=configured)
                 )
 
 
 def _endpoint(
-    method: Method, binding: VideoBinding, config: WebRTC
+    method: Method, binding: VideoBinding, *, configured: bool
 ) -> Callable[[WebSocket], Coroutine[Any, Any, None]]:
     inputs = Inputs(method)
 
@@ -47,6 +45,11 @@ def _endpoint(
         try:
             params = inputs.handshake(socket.query_params, socket.path_params)
             runtime: Runtime = socket.app.state.canon
+            config = (
+                (await runtime.container.get(Signaling)).config
+                if configured
+                else WebRTC()
+            )
             context: dict[type, object] = dict(
                 credentials(socket.headers.get("authorization"))
             )

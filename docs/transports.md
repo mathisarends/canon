@@ -111,7 +111,9 @@ The application owns the media engine and peer cleanup. Implement
 `set_remote_description`, `add_ice_candidate` and `events`. The browser
 offers by default. Use `offerer=webrtc.Offerer.PEER` to reverse negotiation.
 Configure `webrtc.WebRTC` with a connection timeout and static or per-connection
-ICE servers. Canon resolves a credential factory after authorization.
+ICE servers. Use `inject(Settings).connection_timeout` for a value supplied at
+startup. Canon resolves an ICE factory after authorization. Any gate resources
+it injects must be available on every peer connection.
 The signaling subprotocol is `canon.webrtc.v1`.
 
 ## Protocol tests

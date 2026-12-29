@@ -6,6 +6,7 @@ from dishka import Scope
 from canon.access import BearerToken, Gate, Mode, Override
 from canon.declarations import Kind
 from canon.injection import Reference, source_of
+from canon.lifecycle import Integration
 from canon.methods import Method
 from canon.methods.guards import Branch, Check, Rule
 from canon.model import DefinitionError
@@ -27,18 +28,24 @@ def context_types(methods: Iterable[Method]) -> frozenset[Any]:
 
 
 def validate_methods(
-    graph: Graph, methods: tuple[Method, ...], overrides: tuple[Override, ...]
+    graph: Graph,
+    methods: tuple[Method, ...],
+    overrides: tuple[Override, ...],
+    *,
+    integrations: tuple[Integration, ...],
 ) -> None:
     replaced = {item.gate for item in overrides}
     known: set[Gate] = set()
     for method in methods:
         known.update(item.gate for item in method.checks)
-        _validate(graph, method, replaced)
+        admitted = _validate(graph, method, replaced)
+        for integration in integrations:
+            integration.validate_admission(graph, method.kind, admitted)
     if replaced - known:
         raise DefinitionError("A gate override does not belong to this application")
 
 
-def _validate(graph: Graph, method: Method, replaced: set[Gate]) -> None:
+def _validate(graph: Graph, method: Method, replaced: set[Gate]) -> Boundary:
     available: frozenset[Any] = frozenset({BearerToken})
     if method.bindings:
         common = set(method.bindings[0].context)
@@ -56,6 +63,7 @@ def _validate(graph: Graph, method: Method, replaced: set[Gate]) -> None:
     timeout = method.contract.timeout
     if isinstance(timeout, Reference):
         graph.require(source_of(timeout), Boundary(method.name, Scope.APP))
+    return Boundary(method.name, Scope.REQUEST, guaranteed)
 
 
 type _Producer = tuple[Gate, tuple[object, ...]]

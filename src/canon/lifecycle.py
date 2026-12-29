@@ -8,6 +8,7 @@ from typing import Any
 
 from dishka import AsyncContainer, Provider, Scope
 
+from .declarations import Kind
 from .di import Boundary, Graph
 from .injection import Reference, source_of
 from .model import DefinitionError, signature
@@ -61,6 +62,9 @@ class Integration:
         return ()
 
     def validate(self, graph: Graph) -> None:
+        pass
+
+    def validate_admission(self, graph: Graph, kind: Kind, boundary: Boundary) -> None:
         pass
 
     async def start(self, container: AsyncContainer, stack: AsyncExitStack) -> None:

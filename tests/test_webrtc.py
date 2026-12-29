@@ -1,12 +1,13 @@
 import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from canon import Application, Feature, contract, gate, inject
+from canon import Application, DefinitionError, Feature, contract, gate, inject, public
 from canon.integrations import webrtc
 from canon.integrations.fastapi import create_app
 from canon.integrations.webrtc import (
@@ -76,6 +77,43 @@ async def ice(session: Session = inject()) -> list[IceServer]:
             urls="turn:server.example", username=str(session.id), credential="temporary"
         )
     ]
+
+
+class Preview(Feature, requires=public):
+    @webrtc.connect("/preview", video=Send())
+    async def watch(self) -> AsyncIterator[Peer]:
+        yield Media()
+
+
+@dataclass(frozen=True, slots=True)
+class Settings:
+    timeout: timedelta
+    servers: tuple[IceServer, ...] = ()
+
+
+def test_ice_factory_requires_authorized_resources_on_every_peer() -> None:
+    app = Application(Video, Preview, instance(Media, Media()), WebRTC(ice_servers=ice))
+    with pytest.raises(DefinitionError, match=r"Unavailable.*preview.watch.*Session"):
+        _ = app.plan
+
+
+def test_ice_servers_and_timeout_injected_per_application() -> None:
+    settings = inject(Settings)
+    config = WebRTC(connection_timeout=settings.timeout, ice_servers=settings.servers)
+    server = IceServer(urls="stun:server.example")
+    values = Settings(timedelta(seconds=1), (server,))
+    app = Application(config, Preview, instance(Settings, values))
+    with (
+        TestClient(create_app(app)) as client,
+        client.websocket_connect("/preview") as socket,
+    ):
+        assert socket.receive_json()["iceServers"] == [{"urls": "stun:server.example"}]
+    invalid = app.override(instance(Settings, Settings(timedelta(0))))
+    with (
+        pytest.raises(DefinitionError, match="positive connection timeout"),
+        TestClient(create_app(invalid)),
+    ):
+        pytest.fail("The invalid timeout must fail during startup")
 
 
 def test_exchange_and_cleanup() -> None:

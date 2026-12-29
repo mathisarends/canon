@@ -141,7 +141,9 @@ class _Components:
         combined = combine(tuple(self._providers), providers)
         graph = Graph(combined, context_types(operations))
         workloads = jobs(self._workers, graph)
-        validate_methods(graph, operations, gates)
+        validate_methods(
+            graph, operations, gates, integrations=tuple(self._integrations)
+        )
         for integration in self._integrations:
             integration.validate(graph)
         for hook in self._hooks:
