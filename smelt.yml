@@ -35,6 +35,10 @@ architecture:
     integrations:
       modules: [canon.integrations]
       may_depend_on: [model, methods, wiring, workers]
+    database:
+      modules: [canon.integrations.database]
+      may_depend_on: [model, wiring]
+      third_party: {allow: [dishka, sqlalchemy]}
     execution:
       modules: [canon.execution]
       may_depend_on: [model, methods, wiring, composition]
