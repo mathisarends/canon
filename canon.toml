@@ -1,0 +1,2 @@
+[applications]
+api = "examples.browserplane.api:app"

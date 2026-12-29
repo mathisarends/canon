@@ -2,8 +2,8 @@
 version: 5
 extends: [.smelt/base.yml]
 project:
-  source_roots: [src]
-  root_packages: [canon]
+  source_roots: [src, .]
+  root_packages: [canon, examples]
   test_roots: [tests]
 architecture:
   optional_imports:
@@ -14,7 +14,12 @@ architecture:
       mcp: {imports: [fastmcp, mcp]}
       telemetry: {imports: [opentelemetry]}
       logging: {imports: [structlog]}
+  composition_root: [examples.browserplane.api]
   layers:
+    browserplane:
+      modules: [examples]
+      may_depend_on: [facade, integrations, http, sockets, database, logging, telemetry, model]
+      third_party: {allow: [dishka, sqlalchemy, pydantic, pydantic_settings]}
     model:
       modules: [canon.model, canon.injection, canon.errors, canon.access, canon.declarations, canon.channels, canon.observation, canon.logging]
       third_party: {allow: [pydantic]}
