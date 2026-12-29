@@ -1,0 +1,95 @@
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
+from enum import StrEnum
+from uuid import UUID
+
+from pydantic import BaseModel
+
+from canon import Application, Channel, Feature, contract, public
+from canon.errors import Conflict
+from canon.integrations import http, mcp, webrtc, ws
+from canon.integrations.webrtc import Peer
+
+
+class Status(StrEnum):
+    OPEN = "open"
+    CLOSED = "closed"
+
+
+class CreateProject(BaseModel):
+    display_name: str
+    description: str | None = "default"
+
+
+class Project(BaseModel):
+    project_id: UUID
+    created_at: datetime
+    price: Decimal
+    status: Status
+    display_name: str
+    description: str | None
+
+
+class ProjectLimitReached(Exception):
+    def __init__(self) -> None:
+        super().__init__("private")
+        self.limit = 3
+
+
+@dataclass(frozen=True, slots=True)
+class Limit:
+    limit: int
+
+
+class Projects(Feature, name="workspace.projects", requires=public):
+    @http.post("/projects/{project_id}")
+    @ws.method()
+    @contract(raises=[Conflict(ProjectLimitReached, data=Limit)])
+    async def create(self, project_id: UUID, body: CreateProject) -> Project:
+        if body.display_name == "full":
+            raise ProjectLimitReached
+        return Project(
+            project_id=project_id,
+            display_name=body.display_name,
+            description=body.description,
+            created_at=datetime(2026, 1, 1, tzinfo=UTC),
+            price=Decimal("3.01"),
+            status=Status.OPEN,
+        )
+
+    @http.sse("/events")
+    @ws.stream()
+    async def events(self) -> AsyncIterator[int]:
+        yield 1
+        yield 2
+
+    @http.get("/projects")
+    async def list(self) -> list[Project]:
+        return []
+
+    @mcp.tool()
+    async def secret_tool(self) -> int:
+        return 2
+
+    @ws.method()
+    async def count(self, limit: int = 2) -> int:
+        return limit
+
+    @ws.stream()
+    async def messages(self) -> AsyncIterator[str]:
+        yield "hello"
+
+    @ws.connect("/terminal")
+    async def terminal(self, channel: Channel[int, str]) -> None:
+        async for message in channel:
+            await channel.send(str(message))
+
+    @webrtc.connect("/view", video=webrtc.Send())
+    async def view(self) -> AsyncIterator[Peer]:
+        raise AssertionError
+        yield
+
+
+app = Application(Projects, name="browserplane")

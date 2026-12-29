@@ -19,6 +19,7 @@ jobs:
       - run: uv run --frozen ruff format --check
       - run: uv run --frozen ty check
       - run: uv run --frozen pyright
+      - run: uv run --frozen python -m tests.consumers
       - run: uv build
       - run: uv run --isolated --no-project --with dist/*.whl python -I -c "import canon"
 

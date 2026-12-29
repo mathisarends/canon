@@ -11,6 +11,7 @@ from canon.model import CanonError
 
 from .check import check_applications
 from .config import Config, load
+from .generate import generate_clients
 
 __all__ = ["main"]
 
@@ -54,10 +55,21 @@ def _parser() -> argparse.ArgumentParser:
     check.add_argument("--select", default="all")
     check.add_argument("--require-complete", action="store_true")
     check.add_argument("--fix", action="store_true")
+    generate = commands.add_parser(
+        "generate", help="Generate clients from applications or an exported contract"
+    )
+    generate.add_argument("target", nargs="?")
+    generate.add_argument("--contract", type=Path)
+    generate.add_argument("--language", choices=("python", "typescript"))
+    generate.add_argument("--output", "-o", type=Path)
+    generate.add_argument("--standalone", action="store_true")
+    generate.add_argument("--check", action="store_true")
     return parser
 
 
 def _dispatch(config: Config, options: argparse.Namespace) -> int:
+    if options.command == "generate":
+        return generate_clients(config, options)
     if options.command == "check":
         return check_applications(config, options)
     target = config.resolve(options.target)
