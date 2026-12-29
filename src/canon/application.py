@@ -15,6 +15,7 @@ from canon.di.sources import combine, constant, sources
 from canon.lifecycle import ApplicationInfo, Hook, Integration, Shutdown
 from canon.methods import Method, methods
 from canon.model import DefinitionError
+from canon.observation import Observer, activate
 from canon.workers import Workloads
 from canon.workers.jobs import Job, jobs
 
@@ -26,6 +27,7 @@ class Runtime:
     container: AsyncContainer
     shutdown: Shutdown
     plan: Plan
+    observers: tuple[Observer, ...]
 
     def workers(self) -> Workloads:
         return Workloads(self.container, self.shutdown, self.plan.workers)
@@ -77,6 +79,12 @@ class Application:
     async def open(self) -> AsyncGenerator[Runtime, None]:
         plan = self.plan
         async with AsyncExitStack() as stack:
+            observers: list[Observer] = []
+            for item in sorted(plan.integrations, key=lambda item: item.priority):
+                observer = item.install(plan.info, stack)
+                if observer is not None:
+                    observers.append(observer)
+            stack.enter_context(activate(tuple(observers)))
             container = await stack.enter_async_context(plan.graph.container())
             shutdown = await container.get(Shutdown)
             for integration in plan.integrations:
@@ -84,7 +92,7 @@ class Application:
             for hook in plan.hooks:
                 await hook.start(container, stack)
             try:
-                yield Runtime(container, shutdown, plan)
+                yield Runtime(container, shutdown, plan, tuple(observers))
             finally:
                 shutdown.request()
 

@@ -15,6 +15,7 @@ from canon.di.resolve import Resolver
 from canon.errors import Failure, Problem
 from canon.execution.access import Admission, expired
 from canon.methods import Method
+from canon.observation import Activity, activate, observe
 
 __all__ = ["Call"]
 
@@ -31,8 +32,11 @@ class Call:
         *,
         context: Mapping[type, object] = _EMPTY,
         session: AsyncContainer | None = None,
+        transport: str = "internal",
     ) -> None:
         self.method = method
+        self._observers = runtime.observers
+        self._activity = Activity(method.name, transport, method.target.fn)
         self._container = session if session is not None else runtime.container
         self._values = values
         self._admission = Admission(values, context, runtime.plan.overrides)
@@ -44,6 +48,12 @@ class Call:
 
     @asynccontextmanager
     async def open(self) -> AsyncGenerator[Any, None]:
+        with activate(self._observers), observe(self._activity):
+            async with self._timed() as value:
+                yield value
+
+    @asynccontextmanager
+    async def _timed(self) -> AsyncGenerator[Any, None]:
         resolver = Resolver(self._container, {})
         duration = await resolver.value(self.method.contract.timeout)
         limit = asyncio.timeout(_seconds(duration))

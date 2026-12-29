@@ -9,6 +9,7 @@ from canon.access import BearerToken
 from canon.errors import Failure, Problem
 from canon.injection import Reference
 from canon.methods.handlers import Field, Handler
+from canon.observation import resolved
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,4 +59,4 @@ class Resolver:
         if key is BearerToken:
             raise Failure(Problem("unauthenticated", "Authentication required", 401))
         value = await self.container.get(key)
-        return ref.read(value)
+        return ref.read(resolved(value))

@@ -10,6 +10,7 @@ from canon.di.resolve import Resolver
 from canon.lifecycle import Shutdown
 from canon.methods.handlers import Handler
 from canon.model import DefinitionError
+from canon.observation import Activity, observe
 from canon.workers.jobs import Job
 
 
@@ -46,7 +47,8 @@ class Runner:
     async def run(self) -> None:
         if self.interval is None:
             resolver = Resolver(self.container, {})
-            await resolver.call(self.job.execute, {}, instance=self.instance)
+            with observe(Activity(self.job.name, "worker", self.job.execute.fn)):
+                await resolver.call(self.job.execute, {}, instance=self.instance)
             return
         while not self.shutdown.requested:
             if self.job.claim is None:
@@ -60,9 +62,11 @@ class Runner:
             await self._pause(self.interval)
 
     async def _invoke(self, target: Handler, **values: Any) -> Any:
-        async with self.container(scope=Scope.REQUEST) as request:
-            resolver = Resolver(request, {})
-            return await resolver.call(target, values, instance=self.instance)
+        name = self.job.name if target is self.job.execute else f"{self.job.name}.claim"
+        with observe(Activity(name, "worker", target.fn)):
+            async with self.container(scope=Scope.REQUEST) as request:
+                resolver = Resolver(request, {})
+                return await resolver.call(target, values, instance=self.instance)
 
     async def _pause(self, interval: timedelta) -> None:
         tasks: list[asyncio.Task[object]] = [asyncio.create_task(self.shutdown.wait())]

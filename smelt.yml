@@ -15,7 +15,7 @@ architecture:
       logging: {imports: [structlog]}
   layers:
     model:
-      modules: [canon.model, canon.injection, canon.errors, canon.access, canon.declarations, canon.channels]
+      modules: [canon.model, canon.injection, canon.errors, canon.access, canon.declarations, canon.channels, canon.observation, canon.logging]
       third_party: {allow: [pydantic]}
     methods:
       modules: [canon.methods]
@@ -39,6 +39,14 @@ architecture:
       modules: [canon.integrations.database]
       may_depend_on: [model, wiring]
       third_party: {allow: [dishka, sqlalchemy]}
+    logging:
+      modules: [canon.integrations.logging]
+      may_depend_on: [model, wiring]
+      third_party: {allow: [dishka, pydantic, structlog]}
+    telemetry:
+      modules: [canon.integrations.telemetry]
+      may_depend_on: [model, wiring]
+      third_party: {allow: [dishka, opentelemetry]}
     execution:
       modules: [canon.execution]
       may_depend_on: [model, methods, wiring, composition]

@@ -10,6 +10,7 @@ from dishka import AsyncContainer, Provider, Scope
 from canon.di import Boundary, Graph
 from canon.injection import Reference
 from canon.model import DefinitionError, signature
+from canon.observation import Observer, resolved
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +35,13 @@ class Shutdown:
 
 
 class Integration:
+    priority = 0
+
+    def install(
+        self, info: ApplicationInfo, stack: AsyncExitStack, /
+    ) -> Observer | None:
+        pass
+
     def providers(self) -> tuple[Provider, ...]:
         return ()
 
@@ -54,7 +62,10 @@ class Hook:
             graph.require(key, Boundary(f"{self.fn}.{name}", Scope.APP))
 
     async def start(self, container: AsyncContainer, stack: AsyncExitStack) -> None:
-        kwargs = {name: await container.get(key) for name, key in self.dependencies}
+        kwargs: dict[str, Any] = {}
+        for name, key in self.dependencies:
+            value = await container.get(key)
+            kwargs[name] = resolved(value)
         if inspect.isasyncgenfunction(self.fn):
             context = asynccontextmanager(self.fn)(**kwargs)
             await stack.enter_async_context(context)
