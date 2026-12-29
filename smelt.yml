@@ -73,8 +73,11 @@ architecture:
       third_party: {allow: [pydantic]}
     cli:
       modules: [canon.cli, canon.__main__]
-      may_depend_on: [model, methods, wiring, composition, contracts, http, mcp]
+      may_depend_on: [model, methods, wiring, composition, contracts, http, mcp, analysis]
       third_party: {allow: [pydantic, uvicorn]}
+    analysis:
+      modules: [canon.checks]
+      may_depend_on: [model, methods, composition]
     facade:
       modules: [canon]
       may_depend_on: [model, methods, wiring, composition]

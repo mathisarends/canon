@@ -6,6 +6,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from canon.cli.check import check_applications
 from canon.cli.config import Config, load
 from canon.contracts import export, project
 from canon.model import CanonError
@@ -49,12 +50,15 @@ def _parser() -> argparse.ArgumentParser:
     check = commands.add_parser("check", help="Check applications without startup")
     check.add_argument("--app", action="append")
     check.add_argument("--format", choices=("text", "json"), default="text")
+    check.add_argument("--select", default="all")
+    check.add_argument("--require-complete", action="store_true")
+    check.add_argument("--fix", action="store_true")
     return parser
 
 
 def _dispatch(config: Config, options: argparse.Namespace) -> int:
     if options.command == "check":
-        return _check(config, options)
+        return check_applications(config, options)
     target = config.resolve(options.target)
     if options.command == "serve":
         server = importlib.import_module("canon.cli.server")
@@ -85,23 +89,3 @@ def _write(target: str, options: argparse.Namespace) -> None:
     else:
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(content, encoding="utf-8", newline="\n")
-
-
-def _check(config: Config, options: argparse.Namespace) -> int:
-    targets = options.app if options.app is not None else list(config.applications)
-    if not targets:
-        targets = [config.resolve(None)]
-    failures: list[str] = []
-    for alias in targets:
-        try:
-            app = load(config.resolve(alias))
-            export(app)
-        except (CanonError, ImportError, ValueError) as error:
-            failures.append(f"{alias}: {error}")
-    if options.format == "json":
-        print(json.dumps({"applications": targets, "errors": failures}))
-    elif failures:
-        print("\n".join(failures), file=sys.stderr)
-    else:
-        print(f"Checked {len(targets)} applications")
-    return int(bool(failures))
