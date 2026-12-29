@@ -43,6 +43,10 @@ architecture:
       modules: [canon.integrations.ws]
       may_depend_on: [model, methods, wiring, composition, execution]
       third_party: {allow: [fastapi, starlette, pydantic, dishka]}
+    mcp:
+      modules: [canon.integrations.mcp]
+      may_depend_on: [model, methods, wiring, composition, execution, workers]
+      third_party: {allow: [fastmcp, mcp, pydantic]}
     database:
       modules: [canon.integrations.database]
       may_depend_on: [model, wiring]
