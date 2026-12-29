@@ -22,12 +22,15 @@ class ApplicationInfo:
 class Shutdown:
     def __init__(self) -> None:
         self._event = asyncio.Event()
+        self.failure: BaseException | None = None
 
     @property
     def requested(self) -> bool:
         return self._event.is_set()
 
-    def request(self) -> None:
+    def request(self, error: BaseException | None = None) -> None:
+        if self.failure is None:
+            self.failure = error
         self._event.set()
 
     async def wait(self) -> None:

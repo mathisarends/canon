@@ -12,6 +12,7 @@ from canon.model import CanonError
 from .check import check_applications
 from .config import Config, load
 from .generate import generate_clients
+from .headless import run
 
 __all__ = ["main"]
 
@@ -79,7 +80,7 @@ def _dispatch(config: Config, options: argparse.Namespace) -> int:
             target, host=options.host, port=options.port, reload=options.reload
         )
     elif options.command == "run":
-        asyncio.run(load(target).run())
+        asyncio.run(run(load(target)))
     else:
         _write(target, options)
     return 0

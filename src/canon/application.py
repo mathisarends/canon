@@ -29,8 +29,13 @@ class Runtime:
     plan: Plan
     observers: tuple[Observer, ...]
 
-    def workers(self) -> Workloads:
-        return Workloads(self.container, self.shutdown, self.plan.workers)
+    def workers(self, *, stop_on_completion: bool = True) -> Workloads:
+        return Workloads(
+            self.container,
+            self.shutdown,
+            self.plan.workers,
+            stop_on_completion=stop_on_completion,
+        )
 
 
 @dataclass(frozen=True, slots=True)

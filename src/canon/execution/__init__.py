@@ -37,6 +37,7 @@ class Call:
         identities: Identities | None = None,
     ) -> None:
         self.method = method
+        self._shutdown = runtime.shutdown
         self._observers = runtime.observers
         self._activity = Activity(method.name, transport, method.target.fn)
         self._container = session if session is not None else runtime.container
@@ -57,6 +58,8 @@ class Call:
     @asynccontextmanager
     async def open(self) -> AsyncGenerator[Any, None]:
         with activate(self._observers), observe(self._activity):
+            if self._shutdown.failure is not None:
+                raise Failure(Problem("unavailable", "Service unavailable", 503))
             async with self._timed() as value:
                 yield value
 

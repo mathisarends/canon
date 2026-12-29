@@ -17,11 +17,17 @@ __all__ = ["Workloads"]
 
 class Workloads:
     def __init__(
-        self, container: AsyncContainer, shutdown: Shutdown, jobs: tuple[Job, ...]
+        self,
+        container: AsyncContainer,
+        shutdown: Shutdown,
+        jobs: tuple[Job, ...],
+        *,
+        stop_on_completion: bool,
     ) -> None:
         self._resolver = Resolver(container, {})
         self._shutdown = shutdown
         self._jobs = jobs
+        self._stop_on_completion = stop_on_completion
         self._tasks: dict[asyncio.Task[None], timedelta] = {}
 
     async def __aenter__(self) -> Self:
@@ -58,11 +64,11 @@ class Workloads:
                 task.result()
 
     def _completed(self, task: asyncio.Task[None]) -> None:
-        if (
-            task.cancelled()
-            or task.exception() is not None
-            or all(item.done() for item in self._tasks)
-        ):
+        if task.cancelled():
+            self._shutdown.request()
+        elif (failure := task.exception()) is not None:
+            self._shutdown.request(failure)
+        elif self._stop_on_completion and all(item.done() for item in self._tasks):
             self._shutdown.request()
 
 

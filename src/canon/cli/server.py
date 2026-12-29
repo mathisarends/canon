@@ -3,7 +3,9 @@ from typing import Any
 
 import uvicorn
 
+from canon.application import Runtime
 from canon.integrations.fastapi import create_app
+from canon.model import CanonError
 
 from .config import load
 
@@ -23,4 +25,24 @@ def serve(target: str, *, host: str, port: int, reload: bool) -> None:
         )
     else:
         api = create_app(load(target))
-        uvicorn.run(api, host=host, port=port)
+        config = uvicorn.Config(api, host=host, port=port)
+        server = _Server(config)
+        server.run()
+        if not server.started:
+            raise CanonError("Server startup failed")
+        if server.failure is not None:
+            raise CanonError("Background worker failed") from server.failure
+
+
+class _Server(uvicorn.Server):
+    failure: BaseException | None = None
+
+    async def on_tick(self, counter: int) -> bool:
+        if await super().on_tick(counter):
+            return True
+        state = getattr(self.config.app, "state", None)
+        runtime: Runtime | None = getattr(state, "canon", None)
+        if runtime is None or not runtime.shutdown.requested:
+            return False
+        self.failure = runtime.shutdown.failure
+        return True

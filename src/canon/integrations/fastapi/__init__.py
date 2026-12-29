@@ -32,7 +32,9 @@ def create_app(app: Application, *, workers: bool = True) -> FastAPI:
     async def lifespan(api: FastAPI) -> AsyncGenerator[None, None]:
         async with app.open() as runtime, AsyncExitStack() as stack:
             if workers:
-                await stack.enter_async_context(runtime.workers())
+                await stack.enter_async_context(
+                    runtime.workers(stop_on_completion=False)
+                )
             api.state.canon = runtime
             try:
                 yield

@@ -49,7 +49,9 @@ def create_server(app: Application, *, workers: bool = True) -> FastMCP[Any]:
     ) -> AsyncGenerator[dict[str, Runtime], None]:
         async with app.open() as runtime, AsyncExitStack() as stack:
             if workers:
-                await stack.enter_async_context(runtime.workers())
+                await stack.enter_async_context(
+                    runtime.workers(stop_on_completion=False)
+                )
             yield {"canon": runtime}
 
     server = FastMCP[Any](
