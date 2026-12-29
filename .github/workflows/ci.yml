@@ -12,6 +12,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run format:check
+      - run: pnpm run test:runtime
       - run: uv sync --locked --all-extras
       - run: uv run --frozen smelt policy check --active
       - run: uv run --frozen smelt check

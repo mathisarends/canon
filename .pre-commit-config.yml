@@ -35,3 +35,15 @@ repos:
         language: system
         pass_filenames: false
         types: [python]
+      - id: typescript
+        name: TypeScript client transports
+        entry: pnpm run typecheck
+        language: system
+        pass_filenames: false
+        files: '^(src/canon/generation/typescript/.*\.ts|tsconfig\.json)$'
+      - id: prettier
+        name: Prettier
+        entry: pnpm run format:check
+        language: system
+        pass_filenames: false
+        files: '^(src/canon/generation/typescript/.*\.ts|tests/typescript/.*\.js)$'
