@@ -113,3 +113,24 @@ offers by default. Use `offerer=webrtc.Offerer.PEER` to reverse negotiation.
 Configure `webrtc.WebRTC` with a connection timeout and static or per-connection
 ICE servers. Canon resolves a credential factory after authorization.
 The signaling subprotocol is `canon.webrtc.v1`.
+
+## Protocol tests
+
+Use the native FastAPI test client to open the connection. For sequential
+requests, pass method references to the RPC helper. It checks response IDs,
+decodes typed results and raises `canon.errors.Failure` for a public problem.
+
+```python
+from fastapi.testclient import TestClient
+
+from canon.integrations.ws.testing import RpcClient
+
+with TestClient(api) as client, client.websocket_connect("/ws") as socket:
+    rpc = RpcClient(app, socket)
+    assert rpc.call(Projects.get, project_id=42) == 42
+```
+
+For WebRTC, yield a `canon.integrations.webrtc.testing.MemoryPeer` in the
+handler. Read `await peer.received.get()` and send a reply with
+`await peer.outgoing.put(Answer(sdp="demo"))` on the same event loop.
+See the [protocol tests](../tests/test_protocol_testing.py).
