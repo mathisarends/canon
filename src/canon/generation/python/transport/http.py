@@ -1,3 +1,4 @@
+import asyncio
 import json
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
@@ -92,6 +93,15 @@ class Transport:
 
     @asynccontextmanager
     async def _send(self, request: _Request) -> AsyncGenerator[httpx.Response, None]:
+        duration = request.options.timeout
+        seconds = duration.total_seconds() if duration is not None else None
+        async with asyncio.timeout(seconds), self._response(request) as response:
+            yield response
+
+    @asynccontextmanager
+    async def _response(
+        self, request: _Request
+    ) -> AsyncGenerator[httpx.Response, None]:
         for attempt in range(2):
             headers = dict(request.options.headers)
             version = 0

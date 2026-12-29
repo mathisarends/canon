@@ -3,7 +3,12 @@ export type Shape =
   | null
   | {
       fields: ReadonlyArray<
-        readonly [wire: string, local: string, value: Shape]
+        readonly [
+          wire: string,
+          local: string,
+          value: Shape,
+          discriminator?: unknown,
+        ]
       >;
     }
   | { items: Shape }
@@ -80,11 +85,12 @@ export class Codec {
     }
     const result = new Map<string, unknown>(Object.entries(value));
     let matched = false;
-    for (const [wire, local, field] of shape.fields) {
+    for (const [wire, local, field, discriminator] of shape.fields) {
       const key = writing ? local : wire;
       if (!Object.hasOwn(value, key)) continue;
       matched = true;
       const item = (value as Record<string, unknown>)[key];
+      if (discriminator !== undefined && item !== discriminator) return value;
       result.delete(key);
       result.set(writing ? wire : local, this.map(item, field, writing));
     }

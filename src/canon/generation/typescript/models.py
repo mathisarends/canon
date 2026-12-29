@@ -99,14 +99,20 @@ def _collection(schema: JsonSchemaValue, prefix: str) -> str:
     return _SCALARS.get(kind, "unknown")
 
 
+def _field(key: str, value: JsonSchemaValue) -> list[Any]:
+    parts = [key, camel(key), _shape(value)]
+    if "const" in value:
+        parts.append(value["const"])
+    return parts
+
+
 def _shape(schema: JsonSchemaValue) -> Any:
     if "$ref" in schema:
         return schema["$ref"].split("/")[-1]
     if "properties" in schema:
         return {
             "fields": [
-                [key, camel(key), _shape(value)]
-                for key, value in schema["properties"].items()
+                _field(key, value) for key, value in schema["properties"].items()
             ]
         }
     if "items" in schema:

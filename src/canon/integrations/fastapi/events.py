@@ -42,7 +42,9 @@ class Events(StreamingResponse):
                 started = True
                 async for value in stream:
                     item = adapter.validate_python(value)
-                    await _frame(send, event_name(item), adapter.dump_json(item))
+                    await _frame(
+                        send, event_name(item), adapter.dump_json(item, by_alias=True)
+                    )
         except Failure as error:
             await _failure(send, error.problem, started=started)
         except OSError:

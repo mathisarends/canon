@@ -8,11 +8,11 @@ from canon.model import DefinitionError
 
 _IMPORTS = """from __future__ import annotations
 import builtins
-from datetime import date, datetime, time, timedelta
-from decimal import Decimal
+import datetime as dt
+import decimal
 from enum import StrEnum, IntEnum
 from typing import Any, Literal
-from uuid import UUID
+import uuid
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 """
@@ -25,13 +25,13 @@ _PRIMITIVES = {
     "null": "None",
 }
 _FORMATS = {
-    "uuid": "UUID",
-    "date": "date",
-    "time": "time",
-    "date-time": "datetime",
-    "duration": "timedelta",
-    "decimal": "Decimal",
-    "binary": "bytes",
+    "uuid": "uuid.UUID",
+    "date": "dt.date",
+    "time": "dt.time",
+    "date-time": "dt.datetime",
+    "duration": "dt.timedelta",
+    "decimal": "decimal.Decimal",
+    "binary": "builtins.bytes",
 }
 
 
@@ -97,6 +97,9 @@ def annotation(shape: JsonSchemaValue, *, prefix: str = "m.") -> str:
         return prefix + pascal(shape["$ref"].split("/")[-1])
     if "const" in shape:
         return f"Literal[{shape['const']!r}]"
+    if "enum" in shape:
+        literals = ", ".join(repr(item) for item in shape["enum"])
+        return f"Literal[{literals}]"
     if shape.get("format") in _FORMATS:
         return _FORMATS[shape["format"]]
     options = shape.get("anyOf", shape.get("oneOf"))
@@ -145,7 +148,10 @@ def _model(name: str, shape: JsonSchemaValue) -> list[str]:
         else:
             hint += " | None"
             default = "None"
-        lines.append(f"    {python}: {hint} = Field({default}, alias={key!r})")
+        aliases = ""
+        if python != key:
+            aliases = f", validation_alias={key!r}, serialization_alias={key!r}"
+        lines.append(f"    {python}: {hint} = Field({default}{aliases})")
     return lines
 
 

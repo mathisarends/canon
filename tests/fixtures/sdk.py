@@ -3,9 +3,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from enum import StrEnum
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from canon import Application, Channel, Feature, contract, public
 from canon.errors import Conflict
@@ -43,6 +44,17 @@ class Limit:
     limit: int
 
 
+class Started(BaseModel):
+    kind: Literal["started"] = "started"
+    worker_id: int
+
+
+class Finished(BaseModel):
+    kind: Literal["finished"] = "finished"
+    item_count: int
+    result_name: str = Field(serialization_alias="resultName")
+
+
 class Projects(Feature, name="workspace.projects", requires=public):
     @http.post("/projects/{project_id}")
     @ws.method()
@@ -64,6 +76,19 @@ class Projects(Feature, name="workspace.projects", requires=public):
     async def events(self) -> AsyncIterator[int]:
         yield 1
         yield 2
+
+    @http.sse("/changes")
+    async def changes(self) -> AsyncIterator[Started | Finished]:
+        yield Started(worker_id=42)
+        yield Finished(item_count=5, result_name="final")
+
+    @http.post("/upload")
+    async def upload(self, file: http.Upload) -> int:
+        return len(await file.read())
+
+    @http.get("/file")
+    def file(self) -> http.Response:
+        return http.Response(b"\xff\x00", media_type="application/octet-stream")
 
     @http.get("/projects")
     async def list(self) -> list[Project]:

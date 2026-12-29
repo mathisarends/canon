@@ -36,7 +36,7 @@ class Messages(Channel[Any, Any]):
 
     async def send(self, message: Any) -> None:
         value = self._output.validate_python(message)
-        encoded = self._output.dump_json(value)
+        encoded = self._output.dump_json(value, by_alias=True)
         await self._socket.send_text(encoded.decode())
 
 

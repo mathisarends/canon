@@ -46,6 +46,12 @@ async def test_generated_client_against_asgi(
             await projects.create(project_id=project_id, display_name="full")
         assert failure.value.data.limit == 3
         assert [event async for event in projects.events()] == [1, 2]
+        start, finish = [item async for item in projects.changes()]
+        assert start.worker_id == 42
+        assert finish.item_count == 5
+        assert finish.result_name == "final"
+        assert await projects.upload(file=b"\xff\x00") == 2
+        assert await projects.file() == b"\xff\x00"
         assert await projects.list() == []
         assert not hasattr(projects, "secret_tool")
 

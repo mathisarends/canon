@@ -2,6 +2,7 @@ import asyncio
 import json
 from collections.abc import Mapping
 from contextlib import aclosing
+from datetime import timedelta
 from typing import Any
 
 import httpx
@@ -33,6 +34,51 @@ class Credentials:
 
 def decode(problem: Mapping[str, Any]) -> ApiError:
     return ApiError(problem["code"], problem["title"], problem["status"])
+
+
+class RotatingCredentials:
+    def __init__(self) -> None:
+        self.started = asyncio.Event()
+        self.release = asyncio.Event()
+        self.count = 0
+
+    def token(self) -> str:
+        return "old"
+
+    async def refresh(self) -> str:
+        self.count += 1
+        self.started.set()
+        await self.release.wait()
+        return "new"
+
+
+async def test_refresh_survives_caller_cancellation() -> None:
+    provider = RotatingCredentials()
+    auth = BearerAuth(provider)
+    async with asyncio.timeout(3):
+        first = asyncio.create_task(auth.renew(0))
+        await provider.started.wait()
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        waiting = asyncio.create_task(auth.current())
+        provider.release.set()
+        assert await waiting == ("new", 1)
+        assert await auth.renew(0)
+        assert provider.count == 1
+
+
+async def test_request_deadline_includes_transport_wait() -> None:
+    async def waiting(_: httpx.Request) -> httpx.Response:
+        await asyncio.Event().wait()
+        raise AssertionError
+
+    client = Transport("https://test", decode, transport=httpx.MockTransport(waiting))
+    async with aclosing(client):
+        with pytest.raises(TimeoutError):
+            await client.request(
+                "GET", "/health", Params(), options=RequestOptions(timeout=timedelta(0))
+            )
 
 
 def test_omission_preserves_explicit_null() -> None:

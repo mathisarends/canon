@@ -55,11 +55,11 @@ def _location(
 ) -> str:
     if "{" + param.name + "}" in path:
         return "path"
+    if schema.get("format") == "binary":
+        return "file"
     if hint is not None:
         source = getattr(hint, "in_", None)
         return source.value if source is not None else "body"
-    if schema.get("format") == "binary":
-        return "file"
     for variant in schema.get("anyOf", [schema]):
         ref = variant.get("$ref", "").removeprefix("#/schemas/")
         shape = shapes.definitions.get(ref)

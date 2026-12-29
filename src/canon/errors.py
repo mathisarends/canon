@@ -70,7 +70,7 @@ class Error:
             description.code,
             description.title,
             self.status,
-            adapter.dump_python(validated, mode="json"),
+            adapter.dump_python(validated, mode="json", by_alias=True),
         )
 
     def describe(self, exception: type) -> Problem:

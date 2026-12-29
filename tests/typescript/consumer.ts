@@ -43,6 +43,19 @@ const events: number[] = [];
 for await (const event of projects.events({ timeoutMs: 5000 }))
   events.push(event);
 equal(events.join(","), "1,2");
+let seen = 0;
+for await (const event of projects.changes()) {
+  if (event.kind === "started") equal(event.workerId, 42);
+  if (event.kind === "finished") {
+    equal(event.itemCount, 5);
+    equal(event.resultName, "final");
+  }
+  seen++;
+}
+equal(seen, 2);
+const file = await projects.file();
+equal(file.size, 2);
+equal(await projects.upload({ file }), 2);
 equal(await projects.count(), 2);
 equal(await projects.count({ limit: 7 }), 7);
 const messages: string[] = [];

@@ -42,4 +42,4 @@ class Codec(Inputs):
 
     def serialize(self, value: Any) -> Any:
         item = self.output.validate_python(value)
-        return self.output.dump_python(item, mode="json")
+        return self.output.dump_python(item, mode="json", by_alias=True)
