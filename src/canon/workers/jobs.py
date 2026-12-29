@@ -8,7 +8,7 @@ from dishka import Scope
 
 from canon.declarations import Worker
 from canon.di import Boundary, Graph
-from canon.injection import Reference
+from canon.injection import Reference, source_of
 from canon.methods.handlers import Handler, functions, handler
 from canon.model import DefinitionError
 
@@ -67,15 +67,15 @@ def _validate(job: Job, graph: Graph) -> None:
     app = Boundary(job.name, Scope.APP)
     schedule = job.schedule
     for field in job.execute.fields:
-        graph.require(field.source.target, app)
+        graph.require(source_of(field.source), app)
     for value in (schedule.concurrency, schedule.interval):
         if isinstance(value, Reference):
-            graph.require(value.target, app)
+            graph.require(source_of(value), app)
     if schedule.wakeup is not None:
         graph.require(schedule.wakeup, app)
     scope = Scope.APP if schedule.interval is None else Scope.REQUEST
     for field in job.execute.injected:
-        graph.require(field.source.target, Boundary(job.name, scope))
+        graph.require(source_of(field.source), Boundary(job.name, scope))
     if job.claim is None:
         if job.execute.inputs:
             raise DefinitionError(f"{job.name} has unbound inputs")
@@ -91,4 +91,4 @@ def _consumer(job: Job, graph: Graph, claim: Handler) -> None:
     if not (len(types) == 2 and type(None) in types and expected in types):
         raise DefinitionError(f"{job.name} claim must return {expected} | None")
     for field in claim.injected:
-        graph.require(field.source.target, Boundary(job.name, Scope.REQUEST))
+        graph.require(source_of(field.source), Boundary(job.name, Scope.REQUEST))

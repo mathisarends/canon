@@ -5,6 +5,8 @@ from typing import Any
 
 from dishka import AsyncContainer, Scope
 
+from canon.observation import resolved
+
 
 @dataclass(frozen=True, slots=True)
 class Scoped[T]:
@@ -14,7 +16,8 @@ class Scoped[T]:
     @asynccontextmanager
     async def open(self) -> AsyncGenerator[T, None]:
         async with self.container(scope=Scope.REQUEST) as request:
-            yield await request.get(self.target)
+            value = await request.get(self.target)
+            yield resolved(value)
 
 
 def scoped_factory(target: type) -> Callable[[AsyncContainer], Scoped[Any]]:

@@ -62,7 +62,7 @@ class Runner:
                     continue
             await self._pause(self.interval)
 
-    async def _invoke(self, target: Handler, **values: Any) -> Any:
+    async def _invoke(self, target: Handler, /, **values: Any) -> Any:
         name = self.job.name if target is self.job.execute else f"{self.job.name}.claim"
         with observe(Activity(name, "worker", target.fn)):
             async with self.container(scope=Scope.REQUEST) as request:

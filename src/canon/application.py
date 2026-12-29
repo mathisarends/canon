@@ -89,6 +89,7 @@ class Application:
             shutdown = await container.get(Shutdown)
             for integration in plan.integrations:
                 await integration.start(container, stack)
+            await plan.graph.prepare(container)
             for hook in plan.hooks:
                 await hook.start(container, stack)
             try:

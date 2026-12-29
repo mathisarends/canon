@@ -8,7 +8,7 @@ from typing import Any
 from dishka import AsyncContainer, Provider, Scope
 
 from .di import Boundary, Graph
-from .injection import Reference
+from .injection import Reference, source_of
 from .model import DefinitionError, signature
 from .observation import Observer, resolved
 
@@ -93,6 +93,7 @@ def _hook(fn: Callable[..., Any]) -> Hook:
     for param in params:
         if (
             not isinstance(param.default, Reference)
+            or source_of(param.default) is not None
             or param.annotation is inspect.Parameter.empty
         ):
             raise DefinitionError(f"Hook {fn} needs {param.name}: Type = inject()")

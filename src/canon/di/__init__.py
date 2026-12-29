@@ -13,6 +13,7 @@ from dishka import (
 from dishka.exception_base import DishkaError
 
 from canon.model import DefinitionError
+from canon.observation import resolved
 
 from .scoped import Scoped, scoped_factory
 from .sources import Source, sources
@@ -36,6 +37,7 @@ class Graph:
         self.contextual = contextual
         self.entries: dict[Any, Source] = {}
         self.used: set[Any] = set()
+        self._settings: tuple[Any, ...] = ()
         for provider in providers:
             self._register(provider)
         for key in contextual:
@@ -43,12 +45,22 @@ class Graph:
         self._register(self.generated)
 
     def validate(self) -> None:
+        required: list[Any] = []
+        for key, entry in self.entries.items():
+            if key in self.used and entry.scope == Scope.APP and _settings(key):
+                required.append(key)
+        self._settings = tuple(required)
         for item in tuple(self.entries.values()):
             boundary = Boundary(
                 str(item.target), item.scope or Scope.REQUEST, self.contextual
             )
             self.require(item.target, boundary)
         self.container()
+
+    async def prepare(self, container: AsyncContainer) -> None:
+        for key in self._settings:
+            value = await container.get(key)
+            resolved(value)
 
     def container(self) -> AsyncContainer:
         try:

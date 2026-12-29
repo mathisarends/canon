@@ -7,7 +7,7 @@ from dishka import AsyncContainer
 
 from canon.access import BearerToken
 from canon.errors import Failure, Problem
-from canon.injection import Reference
+from canon.injection import Reference, read, source_of
 from canon.methods.handlers import Field, Handler
 from canon.observation import resolved
 
@@ -53,10 +53,10 @@ class Resolver:
         return result
 
     async def _resolve(self, ref: Reference) -> Any:
-        key = ref.target
+        key = source_of(ref)
         if key in self.context:
-            return ref.read(self.context[key])
+            return read(ref, self.context[key])
         if key is BearerToken:
             raise Failure(Problem("unauthenticated", "Authentication required", 401))
         value = await self.container.get(key)
-        return ref.read(resolved(value))
+        return read(ref, resolved(value))

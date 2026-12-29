@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, Concatenate
@@ -31,7 +31,7 @@ class Junction(Access):
 
 @dataclass(frozen=True, slots=True)
 class BearerToken:
-    value: str
+    value: str = field(repr=False)
 
 
 @dataclass(frozen=True, slots=True)

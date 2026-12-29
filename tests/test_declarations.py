@@ -6,7 +6,7 @@ import pytest
 
 from canon import DefinitionError, Feature, contract, gate, inject, permission
 from canon.errors import Conflict, NotFound
-from canon.injection import Reference
+from canon.injection import Reference, read
 from canon.methods import methods
 
 
@@ -54,7 +54,7 @@ def test_reference_is_deferred() -> None:
     assert_type(reference, Settings)
     assert_type(reference.interval, timedelta)
     assert isinstance(reference.interval, Reference)
-    assert reference.interval.read(Settings(timedelta(minutes=2))) == timedelta(
+    assert read(reference.interval, Settings(timedelta(minutes=2))) == timedelta(
         seconds=120
     )
     assert JobDetails.namespace == "job_details"

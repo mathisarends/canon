@@ -7,7 +7,7 @@ from pathlib import Path
 from textwrap import dedent
 from typing import Any
 
-from canon.injection import Reference
+from canon.injection import Reference, source_of
 from canon.model import signature
 
 
@@ -46,7 +46,7 @@ class Source:
             case ast.Attribute(value=receiver, attr=name):
                 parent = self.resolve(receiver)
                 field = inspect.getattr_static(parent, name, None)
-                return field.target if isinstance(field, Reference) else field
+                return source_of(field) if isinstance(field, Reference) else field
             case _:
                 return None
 

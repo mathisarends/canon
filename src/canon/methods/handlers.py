@@ -4,7 +4,7 @@ from inspect import Parameter, isfunction
 from typing import Any, get_origin
 
 from canon.channels import Channel
-from canon.injection import Reference
+from canon.injection import Reference, source_of
 from canon.model import DefinitionError, signature
 
 
@@ -27,7 +27,7 @@ class Handler:
     @property
     def dependencies(self) -> Iterator[Any]:
         for field in (*self.fields, *self.injected):
-            yield field.source.target
+            yield source_of(field.source)
 
 
 def functions(owner: type) -> Iterator[Callable[..., Any]]:
@@ -70,7 +70,7 @@ def _fields(owner: type) -> tuple[Field, ...]:
     fields: list[Field] = []
     for name, value in _attributes(owner):
         if isinstance(value, Reference):
-            if value.target is None:
+            if source_of(value) is None:
                 raise DefinitionError(f"Use inject(Type) for {owner.__name__}.{name}")
             fields.append(Field(name, value))
     return tuple(fields)
@@ -88,5 +88,5 @@ def _validate(param: Parameter, fn: Callable[..., Any]) -> None:
         raise DefinitionError(f"Missing annotation on {fn}: {param.name}")
     if param.kind not in (Parameter.POSITIONAL_OR_KEYWORD, Parameter.KEYWORD_ONLY):
         raise DefinitionError(f"Expected named parameters on {fn}")
-    if isinstance(param.default, Reference) and param.default.target is not None:
+    if isinstance(param.default, Reference) and source_of(param.default) is not None:
         raise DefinitionError(f"Use {param.name}: Type = inject() on {fn}")

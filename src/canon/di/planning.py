@@ -5,7 +5,7 @@ from dishka import Scope
 
 from canon.access import BearerToken, Gate, Mode, Override
 from canon.declarations import Kind
-from canon.injection import Reference
+from canon.injection import Reference, source_of
 from canon.methods import Method
 from canon.methods.guards import Branch, Check, Rule
 from canon.model import DefinitionError
@@ -54,7 +54,7 @@ def _validate(graph: Graph, method: Method, replaced: set[Gate]) -> None:
         graph.require(key, Boundary(method.name, scope, guaranteed))
     timeout = method.contract.timeout
     if isinstance(timeout, Reference):
-        graph.require(timeout.target, Boundary(method.name, Scope.APP))
+        graph.require(source_of(timeout), Boundary(method.name, Scope.APP))
 
 
 def _path(

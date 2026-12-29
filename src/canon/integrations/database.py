@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import (
 
 from canon.di import Boundary, Graph
 from canon.di.resolve import Resolver
-from canon.injection import Reference
+from canon.injection import Reference, source_of
 from canon.lifecycle import Integration
 
 __all__ = ["Database"]
@@ -35,7 +35,7 @@ class Database(Integration):
 
     def validate(self, graph: Graph) -> None:
         if isinstance(self.url, Reference):
-            graph.require(self.url.target, Boundary("Database.url", Scope.APP))
+            graph.require(source_of(self.url), Boundary("Database.url", Scope.APP))
 
     async def start(self, container: AsyncContainer, stack: AsyncExitStack) -> None:
         resolver = Resolver(container, {})
