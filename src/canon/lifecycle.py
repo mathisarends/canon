@@ -1,0 +1,89 @@
+import asyncio
+import inspect
+from collections.abc import AsyncIterator, Callable
+from contextlib import AsyncExitStack, asynccontextmanager
+from dataclasses import dataclass
+from typing import Any
+
+from dishka import AsyncContainer, Provider, Scope
+
+from canon.di import Boundary, Graph
+from canon.injection import Reference
+from canon.model import DefinitionError, signature
+
+
+@dataclass(frozen=True, slots=True)
+class ApplicationInfo:
+    name: str
+    version: str | None
+
+
+class Shutdown:
+    def __init__(self) -> None:
+        self._event = asyncio.Event()
+
+    @property
+    def requested(self) -> bool:
+        return self._event.is_set()
+
+    def request(self) -> None:
+        self._event.set()
+
+    async def wait(self) -> None:
+        await self._event.wait()
+
+
+class Integration:
+    def providers(self) -> tuple[Provider, ...]:
+        return ()
+
+    def validate(self, graph: Graph) -> None:
+        pass
+
+    async def start(self, container: AsyncContainer, stack: AsyncExitStack) -> None:
+        pass
+
+
+@dataclass(frozen=True, slots=True)
+class Hook:
+    fn: Callable[..., Any]
+    dependencies: tuple[tuple[str, Any], ...]
+
+    def validate(self, graph: Graph) -> None:
+        for name, key in self.dependencies:
+            graph.require(key, Boundary(f"{self.fn}.{name}", Scope.APP))
+
+    async def start(self, container: AsyncContainer, stack: AsyncExitStack) -> None:
+        kwargs = {name: await container.get(key) for name, key in self.dependencies}
+        if inspect.isasyncgenfunction(self.fn):
+            context = asynccontextmanager(self.fn)(**kwargs)
+            await stack.enter_async_context(context)
+        else:
+            result = self.fn(**kwargs)
+            if inspect.isawaitable(result):
+                await result
+
+
+def startup(fn: Callable[..., Any]) -> Hook:
+    if inspect.isasyncgenfunction(fn) or inspect.isgeneratorfunction(fn):
+        raise DefinitionError("Use @lifespan for an async generator")
+    return _hook(fn)
+
+
+def lifespan(fn: Callable[..., AsyncIterator[None]]) -> Hook:
+    if not inspect.isasyncgenfunction(fn):
+        raise DefinitionError("@lifespan needs an async generator")
+    return _hook(fn)
+
+
+def _hook(fn: Callable[..., Any]) -> Hook:
+    params = signature(fn).parameters.values()
+    dependencies: list[tuple[str, Any]] = []
+    for param in params:
+        if (
+            not isinstance(param.default, Reference)
+            or param.annotation is inspect.Parameter.empty
+        ):
+            raise DefinitionError(f"Hook {fn} needs {param.name}: Type = inject()")
+        dependencies.append((param.name, param.annotation))
+    return Hook(fn, tuple(dependencies))

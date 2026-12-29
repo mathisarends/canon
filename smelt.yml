@@ -20,9 +20,17 @@ architecture:
     methods:
       modules: [canon.methods]
       may_depend_on: [model]
+    wiring:
+      modules: [canon.di, canon.testing, canon.lifecycle]
+      may_depend_on: [model, methods]
+      third_party: {allow: [dishka, pydantic]}
+    composition:
+      modules: [canon.application]
+      may_depend_on: [model, methods, wiring]
+      third_party: {allow: [dishka]}
     facade:
       modules: [canon]
-      may_depend_on: [model, methods]
+      may_depend_on: [model, methods, wiring, composition]
 style:
   imports: {style: absolute}
   errors: {base: canon.model.CanonError, allow: [TypeError, ValueError]}

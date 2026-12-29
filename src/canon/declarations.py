@@ -43,6 +43,7 @@ class Kind(StrEnum):
 class Binding:
     transport: str
     kind: Kind
+    context: ClassVar[tuple[type, ...]] = ()
 
     def __call__[F: Callable[..., Any]](self, fn: F) -> F:
         fn.__dict__["__canon_bindings__"] = (self, *bindings(fn))
