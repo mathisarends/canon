@@ -62,6 +62,12 @@ def _gate(gate: Gate, arguments: tuple[object, ...], trail: tuple[Gate, ...]) ->
         raise DefinitionError(f"Gate must return bool or a resource: {gate.fn}")
     if len(arguments) > len(target.inputs):
         raise DefinitionError(f"Missing permission argument on {gate.fn}")
+    try:
+        hash(arguments)
+    except TypeError as error:
+        raise DefinitionError(
+            f"Permission argument must be hashable: {gate.fn}"
+        ) from error
     return _and(before, Check(gate, target, arguments))
 
 

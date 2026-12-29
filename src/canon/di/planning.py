@@ -46,6 +46,7 @@ def _validate(graph: Graph, method: Method, replaced: set[Gate]) -> None:
             common.intersection_update(binding.context)
         available |= common
     boundary = Boundary(method.name, Scope.REQUEST, available)
+    _resources(method.access, method.name)
     guaranteed = _path(graph, method.access, boundary, replaced=replaced)
     scope = Scope.REQUEST if method.kind == Kind.METHOD else Scope.SESSION
     for key in method.target.dependencies:
@@ -55,6 +56,27 @@ def _validate(graph: Graph, method: Method, replaced: set[Gate]) -> None:
     timeout = method.contract.timeout
     if isinstance(timeout, Reference):
         graph.require(source_of(timeout), Boundary(method.name, Scope.APP))
+
+
+type _Producer = tuple[Gate, tuple[object, ...]]
+
+
+def _resources(rule: Rule, method: str) -> dict[Any, set[_Producer]]:
+    match rule:
+        case None:
+            return {}
+        case Check():
+            if rule.target.output is bool:
+                return {}
+            return {rule.target.output: {(rule.gate, rule.arguments)}}
+        case Branch():
+            left = _resources(rule.left, method)
+            right = _resources(rule.right, method)
+            for key, sources in right.items():
+                if rule.mode == Mode.ALL and key in left and left[key] != sources:
+                    raise DefinitionError(f"Ambiguous gate resource {key} on {method}")
+                left.setdefault(key, set()).update(sources)
+            return left
 
 
 def _path(

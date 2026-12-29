@@ -23,9 +23,16 @@ class Feature:
     ) -> None:
         super().__init_subclass__()
         cls.namespace = name if name is not None else snake_case(cls.__name__)
+        inherited: list[Access] = []
+        errors: list[Error] = []
+        for parent in cls.__bases__:
+            if issubclass(parent, Feature):
+                inherited.extend(parent.requirements)
+                errors.extend(parent.errors)
         if requires is not None:
-            cls.requirements = (*cls.requirements, requires)
-        cls.errors = (*cls.errors, *raises)
+            inherited.append(requires)
+        cls.requirements = tuple(inherited)
+        cls.errors = (*errors, *raises)
 
 
 class Worker:
