@@ -11,7 +11,8 @@ from canon.lifecycle import Shutdown
 from canon.methods.handlers import Handler
 from canon.model import DefinitionError
 from canon.observation import Activity, observe
-from canon.workers.jobs import Job
+
+from .jobs import Job
 
 
 @dataclass(frozen=True, slots=True)

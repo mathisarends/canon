@@ -7,17 +7,17 @@ from functools import cached_property
 
 from dishka import AsyncContainer, Provider, Scope
 
-from canon.access import Override
-from canon.declarations import Feature, Worker
-from canon.di import Graph
-from canon.di.planning import context_types, validate_methods
-from canon.di.sources import combine, constant, sources
-from canon.lifecycle import ApplicationInfo, Hook, Integration, Shutdown
-from canon.methods import Method, methods
-from canon.model import DefinitionError
-from canon.observation import Observer, activate
-from canon.workers import Workloads
-from canon.workers.jobs import Job, jobs
+from .access import Override
+from .declarations import Feature, Worker
+from .di import Graph
+from .di.planning import context_types, validate_methods
+from .di.sources import combine, constant, sources
+from .lifecycle import ApplicationInfo, Hook, Integration, Shutdown
+from .methods import Method, methods
+from .model import DefinitionError
+from .observation import Observer, activate
+from .workers import Workloads
+from .workers.jobs import Job, jobs
 
 type Component = type[Feature] | type[Worker] | Integration | Provider | Hook
 

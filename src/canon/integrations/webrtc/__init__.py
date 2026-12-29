@@ -9,7 +9,11 @@ from dishka import Scope
 from canon.declarations import Binding, Kind
 from canon.di import Boundary, Graph
 from canon.injection import Reference
-from canon.integrations.webrtc.peer import (
+from canon.integrations.ws import Connection
+from canon.lifecycle import Integration
+from canon.model import DefinitionError, signature
+
+from .peer import (
     Answer,
     ConnectionState,
     IceCandidate,
@@ -23,9 +27,6 @@ from canon.integrations.webrtc.peer import (
     PeerEvent,
     Signal,
 )
-from canon.integrations.ws import Connection
-from canon.lifecycle import Integration
-from canon.model import DefinitionError, signature
 
 __all__ = [
     "Answer",

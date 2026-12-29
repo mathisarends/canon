@@ -5,8 +5,9 @@ from typing import Any
 from pydantic import ConfigDict, TypeAdapter, ValidationError, create_model
 
 from canon.errors import Failure
-from canon.execution.wire import invalid_input
 from canon.methods import Method
+
+from .wire import invalid_input
 
 # smelt: open-mapping -- The method signature defines both the argument names and their concrete Python types.
 type Arguments = dict[str, object]

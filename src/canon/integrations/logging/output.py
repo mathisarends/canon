@@ -8,10 +8,11 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, TextIO, cast
 
-from canon.integrations.logging.redaction import Mask
-from canon.integrations.logging.structured import configure
 from canon.logging import context_fields
 from canon.observation import observers
+
+from .redaction import Mask
+from .structured import configure
 
 _RESERVED = frozenset(vars(logging.makeLogRecord({}))) | {"message", "asctime"}
 _LOCK = threading.RLock()

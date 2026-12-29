@@ -7,11 +7,12 @@ from time import perf_counter
 from typing import Any, TextIO
 
 from canon.errors import Failure
-from canon.integrations.logging.output import LogFormat, Output, route
-from canon.integrations.logging.redaction import Mask, Redaction
 from canon.lifecycle import ApplicationInfo, Integration
 from canon.logging import log_context
 from canon.observation import Activity, Observer, activate
+
+from .output import LogFormat, Output, route
+from .redaction import Mask, Redaction
 
 __all__ = ["LogFormat", "Logging", "Redaction"]
 

@@ -6,7 +6,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any, Concatenate
 
-from canon.errors import Error
+from .errors import Error
 
 
 class Access:

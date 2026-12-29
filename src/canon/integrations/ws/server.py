@@ -5,11 +5,12 @@ from fastapi import FastAPI, WebSocket
 
 from canon.declarations import Kind
 from canon.execution.codec import Codec
-from canon.integrations.ws import Socket
-from canon.integrations.ws.channel import channel
-from canon.integrations.ws.rpc import RPC, Route
 from canon.methods import Method
 from canon.model import DefinitionError
+
+from . import Socket
+from .channel import channel
+from .rpc import RPC, Route
 
 type _Endpoint = Callable[[WebSocket], Coroutine[Any, Any, None]]
 

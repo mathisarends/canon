@@ -7,10 +7,10 @@ from typing import Any
 
 from dishka import AsyncContainer, Provider, Scope
 
-from canon.di import Boundary, Graph
-from canon.injection import Reference
-from canon.model import DefinitionError, signature
-from canon.observation import Observer, resolved
+from .di import Boundary, Graph
+from .injection import Reference
+from .model import DefinitionError, signature
+from .observation import Observer, resolved
 
 
 @dataclass(frozen=True, slots=True)

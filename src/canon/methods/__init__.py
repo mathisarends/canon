@@ -20,9 +20,10 @@ from canon.declarations import (
     declared,
 )
 from canon.errors import Error
-from canon.methods.guards import Check, Rule, checks, rules
-from canon.methods.handlers import Handler, functions, handler
 from canon.model import DefinitionError
+
+from .guards import Check, Rule, checks, rules
+from .handlers import Handler, functions, handler
 
 __all__ = ["Method", "methods"]
 

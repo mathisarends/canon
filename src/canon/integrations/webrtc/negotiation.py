@@ -4,8 +4,8 @@ from collections.abc import Sequence
 from pydantic import TypeAdapter, ValidationError
 from starlette.websockets import WebSocket
 
-from canon.integrations.webrtc import VideoBinding
-from canon.integrations.webrtc.peer import (
+from . import VideoBinding
+from .peer import (
     Answer,
     ConnectionState,
     IceCandidate,

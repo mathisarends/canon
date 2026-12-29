@@ -5,11 +5,12 @@ from dishka import Scope
 
 from canon.access import BearerToken, Gate, Mode, Override
 from canon.declarations import Kind
-from canon.di import Boundary, Graph
 from canon.injection import Reference
 from canon.methods import Method
 from canon.methods.guards import Branch, Check, Rule
 from canon.model import DefinitionError
+
+from . import Boundary, Graph
 
 
 def context_types(methods: Iterable[Method]) -> frozenset[Any]:

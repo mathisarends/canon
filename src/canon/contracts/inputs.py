@@ -3,9 +3,10 @@ from typing import Annotated, Any, get_args, get_origin
 
 from pydantic.json_schema import JsonSchemaValue
 
-from canon.contracts.models import Input, Transport
-from canon.contracts.shapes import Shapes
 from canon.methods import Method
+
+from .models import Input, Transport
+from .shapes import Shapes
 
 
 def inputs(

@@ -5,7 +5,7 @@ from typing import Any, ClassVar, get_type_hints
 
 from pydantic import BaseModel, TypeAdapter
 
-from canon.model import CanonError, DefinitionError, snake_case
+from .model import CanonError, DefinitionError, snake_case
 
 __all__ = [
     "Conflict",

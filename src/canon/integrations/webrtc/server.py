@@ -14,12 +14,13 @@ from canon.errors import Failure
 from canon.execution import Call
 from canon.execution.codec import Inputs
 from canon.execution.wire import credentials
-from canon.integrations.webrtc import SUBPROTOCOL, VideoBinding, WebRTC
-from canon.integrations.webrtc.negotiation import Negotiation
-from canon.integrations.webrtc.peer import IceServer, InvalidCandidate, InvalidOffer
 from canon.integrations.ws import Connection
 from canon.methods import Method
 from canon.model import signature
+
+from . import SUBPROTOCOL, VideoBinding, WebRTC
+from .negotiation import Negotiation
+from .peer import IceServer, InvalidCandidate, InvalidOffer
 
 
 def register_peers(api: FastAPI, plan: Plan) -> None:

@@ -12,9 +12,10 @@ from dishka import (
 )
 from dishka.exception_base import DishkaError
 
-from canon.di.scoped import Scoped, scoped_factory
-from canon.di.sources import Source, sources
 from canon.model import DefinitionError
+
+from .scoped import Scoped, scoped_factory
+from .sources import Source, sources
 
 __all__ = ["Boundary", "Graph", "Scoped"]
 

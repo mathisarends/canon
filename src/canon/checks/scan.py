@@ -3,8 +3,9 @@ import inspect
 from collections.abc import Callable
 from typing import Any
 
-from canon.checks.source import Finding, Source, read
 from canon.methods import Method
+
+from .source import Finding, Source, read
 
 
 class Scan:

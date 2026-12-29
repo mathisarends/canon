@@ -4,9 +4,10 @@ import sys
 from dataclasses import asdict
 
 from canon.checks import Finding, analyze, fix
-from canon.cli.config import Config, load
 from canon.contracts import export
 from canon.model import CanonError, DefinitionError
+
+from .config import Config, load
 
 _CODES = {"CAN001", "CAN002", "CAN003", "CAN004", "CAN005"}
 _GROUPS = {"all": _CODES, "access": {"CAN002"}, "errors": _CODES - {"CAN002"}}

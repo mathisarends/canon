@@ -12,14 +12,15 @@ from canon.declarations import Kind
 from canon.errors import Failure
 from canon.execution import Call
 from canon.execution.wire import credentials, internal_error, invalid_input
-from canon.integrations.fastapi.events import Events
-from canon.integrations.fastapi.problems import response, responses
 from canon.integrations.http import Endpoint
 from canon.integrations.webrtc.server import register_peers
 from canon.integrations.ws.server import register_sockets
 from canon.logging import log_context
 from canon.methods import Method
 from canon.model import DefinitionError
+
+from .events import Events
+from .problems import response, responses
 
 __all__ = ["create_app"]
 

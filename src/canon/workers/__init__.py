@@ -8,8 +8,9 @@ from dishka import AsyncContainer
 from canon.declarations import Worker
 from canon.di.resolve import Resolver
 from canon.lifecycle import Shutdown
-from canon.workers.jobs import Job
-from canon.workers.runner import Runner
+
+from .jobs import Job
+from .runner import Runner
 
 __all__ = ["Workloads"]
 

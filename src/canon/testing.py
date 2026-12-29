@@ -1,6 +1,6 @@
 from dishka import Provider
 
-from canon.di.sources import constant
+from .di.sources import constant
 
 __all__ = ["instance"]
 

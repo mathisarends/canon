@@ -5,7 +5,7 @@ from typing import Any
 
 from pydantic import SecretBytes, SecretStr
 
-from canon.observation import resolved
+from .observation import resolved
 
 __all__ = ["log_context", "register_secrets"]
 

@@ -4,9 +4,9 @@ from datetime import timedelta
 from enum import StrEnum
 from typing import Any, ClassVar
 
-from canon.access import Access
-from canon.errors import Error
-from canon.model import DefinitionError, snake_case
+from .access import Access
+from .errors import Error
+from .model import DefinitionError, snake_case
 
 
 class Feature:

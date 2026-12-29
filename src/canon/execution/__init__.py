@@ -13,9 +13,10 @@ from canon.application import Runtime
 from canon.declarations import Kind
 from canon.di.resolve import Resolver
 from canon.errors import Failure, Problem
-from canon.execution.access import Admission, Identities, expired
 from canon.methods import Method
 from canon.observation import Activity, activate, observe
+
+from .access import Admission, Identities, expired
 
 __all__ = ["Call"]
 

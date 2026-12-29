@@ -15,9 +15,10 @@ from canon.execution import Call
 from canon.execution.access import Identities
 from canon.execution.codec import Codec
 from canon.execution.wire import credentials, internal_error
-from canon.integrations.ws import Connection
 from canon.logging import log_context
 from canon.methods import Method
+
+from . import Connection
 
 
 class _Request(BaseModel):

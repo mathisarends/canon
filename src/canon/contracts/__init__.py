@@ -3,13 +3,14 @@ from dataclasses import asdict
 from pydantic.json_schema import JsonSchemaValue
 
 from canon.application import Application
-from canon.contracts.inputs import inputs
-from canon.contracts.models import ErrorSpec, Manifest, Operation, Transport
-from canon.contracts.projections import project
-from canon.contracts.shapes import Shapes
 from canon.declarations import Binding, Kind
 from canon.methods import Method
 from canon.model import DefinitionError
+
+from .inputs import inputs
+from .models import ErrorSpec, Manifest, Operation, Transport
+from .projections import project
+from .shapes import Shapes
 
 __all__ = ["Manifest", "export", "project"]
 

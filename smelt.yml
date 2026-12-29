@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.40.0/docs/schema/smelt.schema.json
 version: 5
 extends: [.smelt/base.yml]
 project:
@@ -82,7 +83,6 @@ architecture:
       modules: [canon]
       may_depend_on: [model, methods, wiring, composition]
 style:
-  imports: {style: absolute}
   third_party_reexports: [fastapi, starlette]
   errors: {base: canon.model.CanonError, allow: [TypeError, ValueError]}
 docs:

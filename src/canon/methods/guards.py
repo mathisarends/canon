@@ -7,8 +7,9 @@ from typing import Any
 
 from canon.access import Access, Bound, Gate, Junction, Mode, public
 from canon.declarations import Feature
-from canon.methods.handlers import Handler, handler
 from canon.model import DefinitionError
+
+from .handlers import Handler, handler
 
 
 @dataclass(frozen=True, slots=True)

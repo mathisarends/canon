@@ -6,10 +6,11 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from canon.cli.check import check_applications
-from canon.cli.config import Config, load
 from canon.contracts import export, project
 from canon.model import CanonError
+
+from .check import check_applications
+from .config import Config, load
 
 __all__ = ["main"]
 

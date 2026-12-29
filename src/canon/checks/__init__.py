@@ -4,8 +4,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from canon.application import Application
-from canon.checks.scan import Scan
-from canon.checks.source import Finding, Source
+
+from .scan import Scan
+from .source import Finding, Source
 
 __all__ = ["Finding", "analyze", "fix"]
 

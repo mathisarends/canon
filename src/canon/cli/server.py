@@ -3,8 +3,9 @@ from typing import Any
 
 import uvicorn
 
-from canon.cli.config import load
 from canon.integrations.fastapi import create_app
+
+from .config import load
 
 __all__ = ["factory", "serve"]
 

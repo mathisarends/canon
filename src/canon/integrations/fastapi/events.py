@@ -8,7 +8,8 @@ from canon.channels import event_name
 from canon.errors import Failure, Problem
 from canon.execution import Call
 from canon.execution.wire import internal_error
-from canon.integrations.fastapi.problems import response
+
+from .problems import response
 
 
 class Events(StreamingResponse):

@@ -3,9 +3,10 @@ from dataclasses import asdict
 
 from pydantic.json_schema import JsonSchemaValue
 
-from canon.contracts.models import Manifest, Operation, Transport
 from canon.declarations import Kind
 from canon.model import DefinitionError
+
+from .models import Manifest, Operation, Transport
 
 
 def project(manifest: Manifest, format: str) -> str:
