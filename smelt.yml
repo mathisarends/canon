@@ -5,8 +5,30 @@ project:
   root_packages: [canon]
   test_roots: [tests]
 architecture:
+  optional_imports:
+    default_entries: [canon]
+    extras:
+      fastapi: {imports: [fastapi, starlette, uvicorn]}
+      database: {imports: [sqlalchemy]}
+      mcp: {imports: [fastmcp, mcp]}
+      telemetry: {imports: [opentelemetry]}
+      logging: {imports: [structlog]}
   layers:
+    model:
+      modules: [canon.model, canon.injection, canon.errors, canon.access, canon.declarations, canon.channels]
+      third_party: {allow: [pydantic]}
+    methods:
+      modules: [canon.methods]
+      may_depend_on: [model]
     facade:
       modules: [canon]
+      may_depend_on: [model, methods]
 style:
   imports: {style: absolute}
+  errors: {base: canon.model.CanonError, allow: [TypeError, ValueError]}
+docs:
+  markdown: [README.md, "docs/**/*.md", "examples/**/README.md"]
+  budgets:
+    README.md: 600
+    "docs/**/*.md": 900
+    "examples/**/README.md": 600

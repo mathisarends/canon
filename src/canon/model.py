@@ -1,0 +1,33 @@
+import inspect
+import re
+from collections.abc import Callable
+from typing import Any, get_type_hints
+
+
+class CanonError(Exception):
+    pass
+
+
+class DefinitionError(CanonError):
+    pass
+
+
+def snake_case(name: str) -> str:
+    words = re.sub(r"(.)([A-Z][a-z]+)", r"\1_\2", name)
+    return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", words).lower()
+
+
+def signature(fn: Callable[..., Any]) -> inspect.Signature:
+    try:
+        hints = get_type_hints(fn, include_extras=True)
+    except (NameError, TypeError) as error:
+        raise DefinitionError(f"Cannot resolve {fn}: {error}") from error
+    source = inspect.signature(fn)
+    params = [
+        param.replace(annotation=hints.get(name, param.annotation))
+        for name, param in source.parameters.items()
+    ]
+    return source.replace(
+        parameters=params,
+        return_annotation=hints.get("return", source.return_annotation),
+    )
