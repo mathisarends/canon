@@ -50,18 +50,21 @@ class Negotiation:
                 ],
             }
         )
-        tasks = [
-            asyncio.create_task(self._receive()),
-            asyncio.create_task(self._events(deadline)),
-        ]
         try:
-            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-            for task in done:
-                task.result()
-        finally:
-            for task in tasks:
-                task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+            async with asyncio.TaskGroup() as group:
+                tasks = [
+                    group.create_task(self._receive()),
+                    group.create_task(self._events(deadline)),
+                ]
+                _, pending = await asyncio.wait(
+                    tasks, return_when=asyncio.FIRST_COMPLETED
+                )
+                for task in pending:
+                    task.cancel()
+        except ExceptionGroup as errors:
+            if len(errors.exceptions) == 1:
+                raise errors.exceptions[0] from errors
+            raise
 
     async def _receive(self) -> None:
         async for message in self._socket.iter_text():

@@ -44,10 +44,15 @@ class Live(Feature, requires=public):
 
 class Video(Feature, requires=public):
     peer = inject(MemoryPeer)
+    released = inject(asyncio.Event)
 
     @webrtc.connect("/view", video=webrtc.Send())
     async def watch(self) -> AsyncIterator[Peer]:
-        yield self.peer
+        try:
+            yield self.peer
+        finally:
+            await asyncio.sleep(0)
+            self.released.set()
 
 
 class Directory(Feature):
@@ -97,7 +102,10 @@ def test_sequential_rpc_helper_uses_method_references() -> None:
 
 async def test_memory_peer_with_live_signaling() -> None:
     peer = MemoryPeer()
-    app = Application(Video, instance(MemoryPeer, peer))
+    released = asyncio.Event()
+    app = Application(
+        Video, instance(MemoryPeer, peer), instance(asyncio.Event, released)
+    )
     async with serve(app) as base_url:
         url = base_url.replace("http://", "ws://") + "/view?ticket=demo"
         async with (
@@ -113,3 +121,15 @@ async def test_memory_peer_with_live_signaling() -> None:
             assert isinstance(await peer.received.get(), IceComplete)
             await peer.outgoing.put(ConnectionState.CLOSED)
             assert json.loads(await socket.recv())["state"] == "closed"
+            await released.wait()
+
+
+async def test_disconnect_while_waiting_for_offer_releases_peer() -> None:
+    released = asyncio.Event()
+    app = Application(
+        Video, instance(MemoryPeer, MemoryPeer()), instance(asyncio.Event, released)
+    )
+    async with serve(app) as base_url, asyncio.timeout(10):
+        async with connect(base_url.replace("http://", "ws://") + "/view") as socket:
+            assert json.loads(await socket.recv())["type"] == "session"
+        await released.wait()
