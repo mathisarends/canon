@@ -13,7 +13,7 @@ from canon.application import Runtime
 from canon.declarations import Kind
 from canon.di.resolve import Resolver
 from canon.errors import Failure, Problem
-from canon.execution.access import Admission, expired
+from canon.execution.access import Admission, Identities, expired
 from canon.methods import Method
 from canon.observation import Activity, activate, observe
 
@@ -33,13 +33,16 @@ class Call:
         context: Mapping[type, object] = _EMPTY,
         session: AsyncContainer | None = None,
         transport: str = "internal",
+        identities: Identities | None = None,
     ) -> None:
         self.method = method
         self._observers = runtime.observers
         self._activity = Activity(method.name, transport, method.target.fn)
         self._container = session if session is not None else runtime.container
         self._values = values
-        self._admission = Admission(values, context, runtime.plan.overrides)
+        self._admission = Admission(
+            values, context, runtime.plan.overrides, identities=identities
+        )
 
     async def result(self) -> Any:
         async with self.open() as value:

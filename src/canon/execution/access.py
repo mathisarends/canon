@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -14,18 +15,27 @@ class Denied(Failure):
     pass
 
 
+class Identities:
+    def __init__(self) -> None:
+        self.lock = asyncio.Lock()
+        self.values: dict[Gate, object] = {}
+
+
 class Admission:
     def __init__(
         self,
         values: Mapping[str, Any],
         context: Mapping[Any, Any],
         overrides: tuple[Override, ...],
+        *,
+        identities: Identities | None = None,
     ) -> None:
         self._values = values
         self.context = dict(context)
         self._cache: dict[tuple[Gate, tuple[object, ...]], Any] = {}
         self._overrides = {item.gate: item.value for item in overrides}
         self.expires: datetime | None = None
+        self._identities = identities
 
     async def check(self, rule: Rule, request: AsyncContainer) -> None:
         match rule:
@@ -54,6 +64,18 @@ class Admission:
             value = self._overrides[gate]
         elif key in self._cache:
             value = self._cache[key]
+        elif (
+            gate.authenticated
+            and self._identities is not None
+            and not check.target.inputs
+        ):
+            async with self._identities.lock:
+                if gate not in self._identities.values:
+                    resolver = Resolver(request, self.context)
+                    self._identities.values[gate] = await resolver.call(
+                        check.target, self._values
+                    )
+                value = self._identities.values[gate]
         else:
             resolver = Resolver(request, self.context)
             value = await resolver.call(

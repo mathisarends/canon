@@ -37,7 +37,11 @@ architecture:
       may_depend_on: [model, methods, wiring, workers]
     http:
       modules: [canon.integrations.http, canon.integrations.fastapi]
-      may_depend_on: [model, methods, wiring, composition, workers, execution]
+      may_depend_on: [model, methods, wiring, composition, workers, execution, sockets]
+      third_party: {allow: [fastapi, starlette, pydantic, dishka]}
+    sockets:
+      modules: [canon.integrations.ws]
+      may_depend_on: [model, methods, wiring, composition, execution]
       third_party: {allow: [fastapi, starlette, pydantic, dishka]}
     database:
       modules: [canon.integrations.database]
