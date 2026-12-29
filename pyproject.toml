@@ -31,7 +31,7 @@ Repository = "https://github.com/mathisarends/canon"
 canon = "canon.cli:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/canon"]
+packages = ["canon"]
 
 [dependency-groups]
 dev = [
@@ -53,7 +53,7 @@ dev = [
 
 [tool.ruff]
 extend = ".smelt/ruff.toml"
-src = ["src"]
+src = ["."]
 target-version = "py312"
 
 [tool.ruff.lint]
@@ -63,14 +63,14 @@ extend-select = ["PGH003", "TID252"]
 extend-immutable-calls = ["canon.inject", "canon.injection.inject"]
 
 [tool.pyright]
-include = ["src", "tests", "examples"]
+include = ["canon", "tests", "examples"]
 venvPath = "."
 venv = ".venv"
 typeCheckingMode = "strict"
 pythonVersion = "3.12"
 
 [tool.ty.src]
-include = ["src", "tests", "examples"]
+include = ["canon", "tests", "examples"]
 
 [tool.ty.environment]
 python-version = "3.12"

@@ -2,7 +2,7 @@
 version: 5
 extends: [.smelt/base.yml]
 project:
-  source_roots: [src, .]
+  source_roots: [.]
   root_packages: [canon, examples]
   test_roots: [tests]
 architecture:
