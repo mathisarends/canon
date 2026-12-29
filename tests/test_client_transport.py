@@ -1,6 +1,6 @@
 import asyncio
 import json
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
 from contextlib import aclosing
 from datetime import timedelta
 from typing import Any
@@ -144,6 +144,31 @@ async def test_skips_writes_and_forbidden_requests(verb: str, status: int) -> No
     assert seen[0].url.raw_path == b"/items/a%2Fb"
     assert seen[0].headers["idempotency-key"] == "request-1"
     assert json.loads(seen[0].content) == {"a": None}
+
+
+class Download(httpx.AsyncByteStream):
+    def __init__(self) -> None:
+        self.closed = False
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        yield b"first"
+        raise AssertionError("Unexpected read past the first chunk")
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+async def test_download_stops_reading_on_early_exit() -> None:
+    download = Download()
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, stream=download))
+    api = Transport("https://app.example", decode, transport=transport)
+    async with aclosing(api):
+        async with api.stream(
+            "GET", "/file", Params(), options=RequestOptions()
+        ) as response:
+            assert not response.is_stream_consumed
+            assert await anext(response.aiter_bytes()) == b"first"
+        assert download.closed
 
 
 async def test_unterminated_stream_is_not_a_success() -> None:

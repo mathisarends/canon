@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import Body, Header, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from canon import Application, Channel, Feature, contract, public
 from canon.errors import Conflict
@@ -23,6 +23,19 @@ class Status(StrEnum):
 class CreateProject(BaseModel):
     display_name: str
     description: str | None = "default"
+
+
+class Panel(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    panel_id: int
+
+
+class Layout(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    panels: list[Panel]
+    schema_version: int = Field(alias="schemaVersion")
 
 
 class Project(BaseModel):
@@ -71,6 +84,10 @@ class Projects(Feature, name="workspace.projects", requires=public):
             price=Decimal("3.01"),
             status=Status.OPEN,
         )
+
+    @http.put("/layout")
+    def save_layout(self, layout: Layout) -> Layout:
+        return layout
 
     @http.patch("/projects")
     def rename(

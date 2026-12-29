@@ -82,6 +82,12 @@ def _method(action: Action) -> list[str]:
     params = _params(action)
     route = action.binding
     path = repr(route.path)
+    if action.stream_download:
+        return [
+            f"    def {signature} -> AbstractAsyncContextManager[httpx.Response]:",
+            f"        return self._transport.stream({route.verb!r}, {path}, "
+            f"{params}, options=options)",
+        ]
     match action.method.kind:
         case Kind.STREAM:
             body = _stream(action, params)
@@ -131,10 +137,9 @@ def _request(action: Action, params: str) -> str:
             f"self._sockets.request({route.path!r},"
             f"{action.method.name!r},{params},options=options)"
         )
-    binary = action.method.output.get("format") == "binary"
     return (
         f"self._transport.request({route.verb!r}, {route.path!r}, "
-        f"{params}, options=options, binary={binary})"
+        f"{params}, options=options, binary={action.binary_download})"
     )
 
 

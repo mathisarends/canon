@@ -13,6 +13,7 @@ from tests.fixtures.sdk import app
 
 _USAGE = """
 from typing import assert_type
+import httpx
 from uuid import UUID
 from browserplane_client import BrowserplaneClient, ProjectLimitReached, models
 
@@ -24,6 +25,11 @@ async def use(client: BrowserplaneClient, project_id: UUID) -> None:
         assert_type(project.project_id, UUID)
         assert_type(project.status, models.Status)
         assert_type(await projects.list(), list[models.Project])
+        layout = models.Layout.model_validate({"panels": [], "schemaVersion": 2, "extension": True})
+        assert_type(layout.schemaVersion, int)
+        assert_type(await projects.save_layout(layout=layout), models.Layout)
+        async with projects.stream_file() as response:
+            assert_type(response, httpx.Response)
         async for message in projects.messages():
             assert_type(message, str)
         async with projects.terminal() as channel:
