@@ -89,14 +89,15 @@ class Call:
     async def _invoke(self) -> AsyncGenerator[Any, None]:
         context = self._admission.context
         if self.method.kind == Kind.METHOD:
-            async with self._container(context=context, scope=Scope.REQUEST) as request:
-                await self._admission.check(self.method.access, request)
+            async with self._admission.request(
+                self.method.access, self._container
+            ) as request:
                 resolver = Resolver(request, context)
                 yield await resolver.call(self.method.target, self._values)
         else:
             async with self._session() as session:
-                async with session(context=context, scope=Scope.REQUEST) as request:
-                    await self._admission.check(self.method.access, request)
+                async with self._admission.request(self.method.access, session):
+                    pass
                 resolver = Resolver(session, context)
                 async with _expiry(self._admission.expires):
                     result = await resolver.call(self.method.target, self._values)

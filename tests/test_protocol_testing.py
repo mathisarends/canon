@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from websockets.asyncio.client import connect
 from websockets.typing import Subprotocol
 
-from canon import Application, Feature, contract, inject, public
+from canon import Application, Feature, authenticated, contract, gate, inject, public
 from canon.errors import Failure, NotFound
 from canon.integrations import webrtc, ws
 from canon.integrations.fastapi import create_app
@@ -48,6 +48,35 @@ class Video(Feature, requires=public):
     @webrtc.connect("/view", video=webrtc.Send())
     async def watch(self) -> AsyncIterator[Peer]:
         yield self.peer
+
+
+class Directory(Feature):
+    @gate()
+    def tenant(self, tenant_id: int) -> str:
+        return str(tenant_id)
+
+
+class Identity(Feature, requires=Directory.tenant):
+    @authenticated()
+    def user(self, tenant: str = inject()) -> int:
+        return int(tenant)
+
+
+class Accounts(Feature, requires=Identity.user):
+    @ws.method()
+    def current(self, user: int = inject()) -> int:
+        return user
+
+
+def test_tenant_dependent_identity_is_not_cached_on_socket() -> None:
+    app = Application(Accounts)
+    with (
+        TestClient(create_app(app)) as client,
+        client.websocket_connect("/ws") as socket,
+    ):
+        rpc = RpcClient(app, socket)
+        assert rpc.call(Accounts.current, tenant_id=1) == 1
+        assert rpc.call(Accounts.current, tenant_id=2) == 2
 
 
 def test_sequential_rpc_helper_uses_method_references() -> None:

@@ -89,7 +89,10 @@ token check with an identity service in a real project.
 - Resource gates make their typed results available to later checks and handlers.
   Returning `False` from a Boolean gate denies access.
 - `&` checks both rules in order. `|` tries an alternative on ordinary denial.
-  Only require resources guaranteed on every successful branch.
+  Canon closes the rejected request with an error and opens a fresh scope for
+  the alternative. Gate results from the common prefix remain available. Treat
+  gates as reads and perform writes in the handler. Only require resources
+  guaranteed on every successful branch.
 - An external method requires a gate or explicit `requires=public`. Requirements
   on a parent class still apply to subclasses.
 

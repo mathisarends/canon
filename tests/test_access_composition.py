@@ -64,6 +64,32 @@ class Alternative(Feature, requires=Guards.left | Guards.right):
         return principal.user_id
 
 
+@dataclass(frozen=True, slots=True)
+class IdentityService:
+    principal: Principal
+
+
+class Membership(Feature):
+    identity = inject(IdentityService)
+
+    @gate()
+    def verified(self) -> bool:
+        return self.identity.principal.user_id == 2
+
+
+class Fallback(Feature):
+    @contract(requires=(Guards.left & Membership.verified) | Guards.right)
+    def read(self, service: IdentityService = inject()) -> int:
+        return service.principal.user_id
+
+    @contract(
+        requires=(Guards.left & Membership.verified)
+        | (Guards.right & Membership.verified)
+    )
+    def check(self, service: IdentityService = inject()) -> int:
+        return service.principal.user_id
+
+
 class Illegal(Feature, requires=Guards.action(["read"])):
     @contract()
     def access(self) -> bool:
@@ -92,3 +118,11 @@ async def test_mutually_exclusive_resource_producers() -> None:
 def test_permission_values_must_be_cacheable() -> None:
     with pytest.raises(DefinitionError, match="hashable"):
         _ = Application(Illegal).plan
+
+
+@pytest.mark.parametrize("index", [0, 1])
+async def test_fallback_isolates_identity_and_permission_results(index: int) -> None:
+    app = Application(Fallback)
+    async with app.open() as runtime:
+        result = await Call(runtime, app.plan.methods[index], {}).result()
+        assert result == 2

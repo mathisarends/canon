@@ -11,6 +11,7 @@ from canon import (
     contract,
     gate,
     inject,
+    public,
     startup,
 )
 from canon.errors import Conflict, Failure
@@ -33,6 +34,17 @@ class Access(Feature):
     async def allowed(self) -> bool:
         await self.session.execute(text("insert into events values ('gate')"))
         return True
+
+    @gate()
+    async def rejected(self) -> bool:
+        await self.session.execute(text("insert into events values ('rejected')"))
+        return False
+
+
+class Fallback(Feature, requires=Access.rejected | public):
+    @contract()
+    async def count(self, db: AsyncSession = inject()) -> int:
+        return int(await db.scalar(text("select count(*) from events")))
 
 
 class Events(Feature, requires=Access.allowed):
@@ -87,6 +99,12 @@ async def test_shared_declaration_opens_independent_engines() -> None:
     async with app.open() as first, app.open() as second:
         engine = await first.container.get(AsyncEngine)
         assert engine is not await second.container.get(AsyncEngine)
+
+
+async def test_rejected_branch_rolls_back_before_alternative() -> None:
+    app = Application(Database("sqlite+aiosqlite://"), create_tables, Fallback)
+    async with app.open() as runtime:
+        assert await Call(runtime, app.plan.methods[0], {}).result() == 0
 
 
 def test_no_long_lived_session_on_worker() -> None:
