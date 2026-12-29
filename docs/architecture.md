@@ -62,5 +62,10 @@ Uvicorn server. The pytest suites cover the Python client, independent applicati
 lifetimes and protocol behavior.
 
 Change generators and transport sources together. Use `canon generate --check`
-to detect drift. Keep optional imports in the integration that owns them. Verify
-the base wheel with `uv run --no-project --isolated --with <wheel> python -I -c "import canon"`.
+to detect drift. Keep optional imports in the integration that owns them.
+Check the installed wheel without any of the backend dependencies.
+
+```console
+uv run --frozen canon export api -o build/canon.json
+uv run --isolated --no-project --with <wheel> python -I tests/installed.py build/canon.json
+```
