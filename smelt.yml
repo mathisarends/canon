@@ -14,12 +14,12 @@ architecture:
       mcp: {imports: [fastmcp, mcp]}
       telemetry: {imports: [opentelemetry]}
       logging: {imports: [structlog]}
-  composition_root: [examples.browserplane.api]
+  composition_root: [examples.browserplane.api, examples.browserplane.runner, examples.browserplane.browser, examples.browserplane.scheduler]
   layers:
     browserplane:
       modules: [examples]
       may_depend_on: [facade, integrations, http, sockets, database, logging, telemetry, model]
-      third_party: {allow: [dishka, sqlalchemy, pydantic, pydantic_settings]}
+      third_party: {allow: [dishka, sqlalchemy, pydantic, pydantic_settings, httpx]}
     model:
       modules: [canon.model, canon.injection, canon.errors, canon.access, canon.declarations, canon.channels, canon.observation, canon.logging]
       third_party: {allow: [pydantic]}
