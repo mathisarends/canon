@@ -23,6 +23,7 @@ type Signal =
 
 export interface ViewerOptions extends RequestOptions {
   localStream?: MediaStream;
+  createPeerConnection?: (config: RTCConfiguration) => RTCPeerConnection;
 }
 
 export interface ViewerSession {
@@ -66,12 +67,13 @@ export async function connectViewer(
     if ("error" in welcome) throw error(welcome.error);
     if (welcome.type !== "session")
       throw new InterruptedStreamError("Expected WebRTC session");
-    session = new Viewer(connection, welcome.iceServers);
+    connection.signal?.throwIfAborted();
+    session = new Viewer(connection, welcome.iceServers, options);
     await session.start(welcome, options, error);
     return session;
   } catch (failure) {
-    session?.close();
-    connection.close();
+    if (session) session.close();
+    else connection.close();
     throw failure;
   }
 }
@@ -82,27 +84,47 @@ class Viewer implements ViewerSession {
   closed: Promise<void> = Promise.resolve();
   private readonly connection: Connection;
   private readonly peer: RTCPeerConnection;
+  private readonly listeners = new AbortController();
   private readonly candidates: Signal[] = [];
   private sent = false;
 
-  constructor(connection: Connection, iceServers: RTCIceServer[]) {
+  constructor(
+    connection: Connection,
+    iceServers: RTCIceServer[],
+    options: ViewerOptions,
+  ) {
     this.connection = connection;
-    this.peer = new RTCPeerConnection({ iceServers });
-    this.peer.ontrack = (event) => {
-      this.stream.addTrack(event.track);
-      for (const stream of event.streams.length
-        ? event.streams
-        : [this.stream]) {
-        if (!this.streams.includes(stream)) this.streams.push(stream);
-      }
-    };
-    this.peer.onicecandidate = (event) => {
-      const signal: Signal = event.candidate?.candidate
-        ? { type: "candidate", ...event.candidate.toJSON() }
-        : { type: "ice_complete" };
-      if (this.sent) this.connection.send(signal);
-      else this.candidates.push(signal);
-    };
+    const config = { iceServers };
+    this.peer = options.createPeerConnection
+      ? options.createPeerConnection(config)
+      : new RTCPeerConnection(config);
+  }
+
+  private listen(): void {
+    const options = { signal: this.listeners.signal };
+    this.peer.addEventListener(
+      "track",
+      (event) => {
+        this.stream.addTrack(event.track);
+        for (const stream of event.streams.length
+          ? event.streams
+          : [this.stream]) {
+          if (!this.streams.includes(stream)) this.streams.push(stream);
+        }
+      },
+      options,
+    );
+    this.peer.addEventListener(
+      "icecandidate",
+      (event) => {
+        const signal: Signal = event.candidate?.candidate
+          ? { type: "candidate", ...event.candidate.toJSON() }
+          : { type: "ice_complete" };
+        if (this.sent) this.connection.send(signal);
+        else this.candidates.push(signal);
+      },
+      options,
+    );
   }
 
   get state(): RTCPeerConnectionState {
@@ -114,6 +136,14 @@ class Viewer implements ViewerSession {
     options: ViewerOptions,
     error: DecodeError,
   ): Promise<void> {
+    const { signal } = this.connection;
+    signal?.throwIfAborted();
+    this.listen();
+    const aborted = new Promise<never>((_, reject) => {
+      signal?.addEventListener("abort", () => reject(signal.reason), {
+        signal: this.listeners.signal,
+      });
+    });
     if (welcome.offerer === "browser") {
       for (const kind of ["audio", "video"] as const) {
         const direction = reverse[welcome[kind]];
@@ -126,13 +156,19 @@ class Viewer implements ViewerSession {
           { direction },
         );
       }
-      await this.describe(await this.peer.createOffer());
+      await Promise.race([this.offer(), aborted]);
     } else {
       for (const track of options.localStream?.getTracks() ?? [])
         this.peer.addTrack(track);
     }
-    this.closed = this.receive(error).finally(() => this.close());
+    this.closed = Promise.race([this.receive(error), aborted]).finally(() =>
+      this.close(),
+    );
     void this.closed.catch(() => undefined);
+  }
+
+  private async offer(): Promise<void> {
+    await this.describe(await this.peer.createOffer());
   }
 
   private async describe(
@@ -191,8 +227,8 @@ class Viewer implements ViewerSession {
   }
 
   close(): void {
-    this.peer.onicecandidate = null;
-    this.peer.ontrack = null;
+    if (this.listeners.signal.aborted) return;
+    this.listeners.abort();
     this.peer.close();
     this.connection.close();
   }

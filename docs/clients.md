@@ -99,6 +99,32 @@ Use `undefined` for omission and `null` for an explicit null. Pass an
 `AbortSignal` via `{ signal }`. A `ViewerSession` exposes `stream`, `streams`,
 `waitForFirstFrame()`, `getStats()` and `close()`.
 
+For the [WebRTC example](transports.md#webrtc), pass `createPeerConnection`
+to force TURN for one viewer. Canon calls the factory once after the session
+greeting and before negotiation. Spread the supplied `RTCConfiguration` to
+keep the server's ICE credentials.
+
+```typescript
+const viewer = await client.sessions.video(
+  { sessionId: 42 },
+  {
+    createPeerConnection(config) {
+      const peer = new RTCPeerConnection({ ...config, iceTransportPolicy: "relay" });
+      peer.addEventListener("track", ({ receiver, track }) => {
+        if (track.kind === "video" && "jitterBufferTarget" in receiver) {
+          receiver.jitterBufferTarget = 0;
+        }
+      });
+      return peer;
+    },
+  },
+);
+```
+
+Other viewers use the browser defaults unless they supply their own factory.
+Canon collects tracks alongside your listeners and closes the returned peer
+and signaling socket when you call `viewer.close()` or abort the request.
+
 ## Bindings and credentials
 
 Each method uses a declared transport. A dual binding selects HTTP for ordinary
