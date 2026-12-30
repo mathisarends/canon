@@ -48,28 +48,32 @@ class RunEvent(BaseModel):
     status: RunStatus
 
 
+agent_runs = http.prefix("/agent-runs")
+agent_run = agent_runs.prefix("/{run_id}")
+
+
 class AgentRuns(Feature, requires=public):
     runs = inject(AgentRunService)
 
-    @http.post("/agent-runs", status_code=HTTPStatus.ACCEPTED)
+    @agent_runs.post(status_code=HTTPStatus.ACCEPTED)
     @contract(raises=[errors.unknown_agent, errors.conflict])
     async def submit(self, body: SubmitAgentRunRequest) -> AgentRunResponse:
         run = await self.runs.submit(body.to_command())
         return AgentRunResponse.model_validate(run)
 
-    @http.get("/agent-runs/{run_id}")
+    @agent_run.get()
     @contract(raises=[errors.not_found])
     async def get(self, run_id: UUID, owner_id: UUID) -> AgentRunResponse:
         run = await self.runs.get(run_id, owner_id)
         return AgentRunResponse.model_validate(run)
 
-    @http.delete("/agent-runs/{run_id}")
+    @agent_run.delete()
     @contract(raises=[errors.not_found])
     async def cancel(self, run_id: UUID, owner_id: UUID) -> AgentRunResponse:
         run = await self.runs.cancel(run_id, owner_id)
         return AgentRunResponse.model_validate(run)
 
-    @http.sse("/agent-runs/{run_id}/events")
+    @agent_run.sse("/events")
     @ws.stream()
     @contract(raises=[errors.not_found])
     async def events(

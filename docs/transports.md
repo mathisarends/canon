@@ -35,11 +35,20 @@ and JSON bodies from Pydantic models. Use `Annotated` with `Query`, `Header`,
 cover file transfers. `response: http.Response = inject()` lets an HTTP-only
 handler set response headers.
 
+### Path prefixes
+
+Chain `http.prefix()` calls to share paths across HTTP and SSE handlers.
+Each prefix is immutable.
+
 ```python
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
 from canon import event
+
+v1 = http.prefix("/api/v1")
+runs = v1.prefix("/runs")
+run = runs.prefix("/{run_id}")
 
 
 @event("progress")
@@ -49,12 +58,20 @@ class Progress:
 
 
 class Runs(Feature, requires=public):
-    @http.sse("/runs/{run_id}/events")
+    @runs.get()
+    async def list_runs(self) -> list[int]:
+        return [1, 2]
+
+    @run.sse("/events")
     @ws.stream()
     async def events(self, run_id: int) -> AsyncIterator[Progress]:
         yield Progress(1)
         yield Progress(2)
 ```
+
+Start subpaths with `/` or omit them. `@runs.get()` serves `/api/v1/runs`,
+while `@runs.get("/")` serves `/api/v1/runs/`. Canon validates parameters
+on the full path, including `run_id` in the prefix.
 
 SSE emits JSON in `data:` lines. The default event name is `message`.
 A normal stream emits `end`. A failure during streaming emits `error` with

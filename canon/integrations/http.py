@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dataclasses import dataclass
 from http import HTTPMethod, HTTPStatus
 from typing import ClassVar
@@ -6,6 +8,7 @@ from fastapi import Request, Response, UploadFile as Upload
 from starlette.responses import FileResponse as Download
 
 from canon.declarations import Binding, Kind
+from canon.model import DefinitionError
 
 from .paths import template
 
@@ -18,6 +21,7 @@ __all__ = [
     "get",
     "patch",
     "post",
+    "prefix",
     "put",
     "sse",
 ]
@@ -57,3 +61,42 @@ def delete(path: str, *, status_code: int = HTTPStatus.OK) -> Endpoint:
 
 def sse(path: str) -> Endpoint:
     return Endpoint("sse", Kind.STREAM, path, HTTPMethod.GET, HTTPStatus.OK)
+
+
+@dataclass(frozen=True, slots=True)
+class Prefix:
+    path: str
+
+    def prefix(self, path: str) -> Prefix:
+        return Prefix(_join(self.path, path))
+
+    def get(self, path: str = "", *, status_code: int = HTTPStatus.OK) -> Endpoint:
+        return get(self._path(path), status_code=status_code)
+
+    def post(self, path: str = "", *, status_code: int = HTTPStatus.OK) -> Endpoint:
+        return post(self._path(path), status_code=status_code)
+
+    def put(self, path: str = "", *, status_code: int = HTTPStatus.OK) -> Endpoint:
+        return put(self._path(path), status_code=status_code)
+
+    def patch(self, path: str = "", *, status_code: int = HTTPStatus.OK) -> Endpoint:
+        return patch(self._path(path), status_code=status_code)
+
+    def delete(self, path: str = "", *, status_code: int = HTTPStatus.OK) -> Endpoint:
+        return delete(self._path(path), status_code=status_code)
+
+    def sse(self, path: str = "") -> Endpoint:
+        return sse(self._path(path))
+
+    def _path(self, path: str) -> str:
+        return _join(self.path, path) if path else self.path
+
+
+def prefix(path: str) -> Prefix:
+    return Prefix(_join("", path))
+
+
+def _join(base: str, path: str) -> str:
+    if not path.startswith("/") or "//" in path:
+        raise DefinitionError(f"Invalid HTTP path: {path}")
+    return base.removesuffix("/") + path
