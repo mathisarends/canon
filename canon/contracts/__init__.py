@@ -51,11 +51,19 @@ def _operation(method: Method, shapes: Shapes) -> Operation:
 def _transport(binding: Binding, method: Method) -> Transport:
     if isinstance(binding, SessionBinding):
         assert method.session is not None
+        errors: list[str] = []
+        for mapping in method.session.errors:
+            errors.extend(mapping.describe(exc).code for exc in mapping.exceptions)
         return Transport(
-            transport=binding.transport, path=binding.path, session=method.session.name
+            transport=binding.transport,
+            path=binding.path,
+            session=method.session.name,
+            handshake_errors=tuple(errors),
         )
     data = asdict(binding)
     del data["kind"]
+    if data.get("include_in_schema") is True:
+        del data["include_in_schema"]
     if binding.transport == "mcp" and data.get("name") is None:
         data["name"] = method.name
     return Transport.model_validate(data)

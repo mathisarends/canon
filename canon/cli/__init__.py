@@ -1,7 +1,6 @@
 import argparse
 import asyncio
 import importlib
-import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -11,7 +10,7 @@ from canon.model import CanonError
 
 from .check import check_applications
 from .config import Config, load
-from .generate import generate_clients
+from .generate import generate_targets, openapi
 from .headless import run
 
 __all__ = ["main"]
@@ -57,7 +56,7 @@ def _parser() -> argparse.ArgumentParser:
     check.add_argument("--require-complete", action="store_true")
     check.add_argument("--fix", action="store_true")
     generate = commands.add_parser(
-        "generate", help="Generate clients from applications or an exported contract"
+        "generate", help="Generate clients and contract documents"
     )
     generate.add_argument("target", nargs="?")
     generate.add_argument("--contract", type=Path)
@@ -70,7 +69,7 @@ def _parser() -> argparse.ArgumentParser:
 
 def _dispatch(config: Config, options: argparse.Namespace) -> int:
     if options.command == "generate":
-        return generate_clients(config, options)
+        return generate_targets(config, options)
     if options.command == "check":
         return check_applications(config, options)
     target = config.resolve(options.target)
@@ -89,9 +88,7 @@ def _dispatch(config: Config, options: argparse.Namespace) -> int:
 def _write(target: str, options: argparse.Namespace) -> None:
     app = load(target)
     if options.format == "openapi":
-        fastapi = importlib.import_module("canon.integrations.fastapi")
-        api = fastapi.create_app(app)
-        content = json.dumps(api.openapi(), indent=2) + "\n"
+        content = openapi(app)
     else:
         document = export(app)
         content = project(document, options.format)

@@ -1,6 +1,7 @@
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 from inspect import Parameter, Signature
+from types import MappingProxyType
 from typing import Any
 from uuid import uuid4
 
@@ -21,12 +22,20 @@ from canon.methods import Method
 from canon.model import DefinitionError
 
 from .events import Events
+from .openapi import API
 from .problems import response, responses
 
 __all__ = ["create_app"]
 
+_EMPTY: Mapping[str, str] = MappingProxyType({})
 
-def create_app(app: Application, *, workers: bool = True) -> FastAPI:
+
+def create_app(
+    app: Application,
+    *,
+    workers: bool = True,
+    cookie_names: Mapping[str, str] = _EMPTY,
+) -> FastAPI:
     plan = app.plan
 
     @asynccontextmanager
@@ -42,9 +51,9 @@ def create_app(app: Application, *, workers: bool = True) -> FastAPI:
             finally:
                 del api.state.canon
 
-    api = FastAPI(
-        title=plan.info.name, version=plan.info.version or "1", lifespan=lifespan
-    )
+    api = API(title=plan.info.name, version=plan.info.version or "1", lifespan=lifespan)
+    api.endpoints = plan.methods
+    api.cookie_names = dict(cookie_names)
     api.add_exception_handler(RequestValidationError, _validation_error)
     register_sockets(api, plan.methods)
     register_peers(api, plan)
@@ -62,7 +71,10 @@ async def _validation_error(_request: Request, _exc: Exception) -> JSONResponse:
 def _register(api: FastAPI, method: Method, binding: Endpoint) -> None:
     result = method.output
     stream = method.kind == Kind.STREAM
-    if stream or (isinstance(result, type) and issubclass(result, Response)):
+    raw = isinstance(result, type) and issubclass(result, Response)
+    if binding.media_type and not raw:
+        raise DefinitionError(f"Expected a Response for media_type on {method.name}")
+    if stream or raw:
         result = None
     if binding.status_code in {204, 304}:
         if result is not type(None):
@@ -70,9 +82,6 @@ def _register(api: FastAPI, method: Method, binding: Endpoint) -> None:
                 f"Expected None for {binding.status_code}: {method.name}"
             )
         result = None
-    docs = responses(method)
-    if stream:
-        docs[200] = {"content": {"text/event-stream": {"schema": {"type": "string"}}}}
     api.add_api_route(
         binding.path,
         _endpoint(method, binding),
@@ -80,7 +89,8 @@ def _register(api: FastAPI, method: Method, binding: Endpoint) -> None:
         response_model=result,
         status_code=binding.status_code,
         operation_id=method.name,
-        responses=docs,
+        responses=responses(method),
+        include_in_schema=binding.include_in_schema,
         deprecated=method.contract.deprecated,
         name=method.name,
     )
@@ -125,6 +135,6 @@ async def _result(call: Call) -> Any:
                 return value
         return await call.result()
     except Failure as failure:
-        return response(failure.problem)
+        return response(failure.problem, call.method)
     except Exception:  # noqa: BLE001 -- Unexpected application failures expose no private details.
         return response(internal_error())

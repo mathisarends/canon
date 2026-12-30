@@ -31,8 +31,8 @@ canon generate --check
 ```
 
 `canon.json` contains the versioned public model, typed inputs, outputs, errors
-and bindings. Export `openapi`, `openrpc`, `webrtc` or `mcp` for transport-specific
-documents. Export compiles declarations and never starts workers or opens pools.
+and bindings. [Generate transport documents](contracts.md) alongside SDKs or
+export them individually. Export never starts workers or opens pools.
 Generate offline from a saved contract without the backend package.
 
 ```console
@@ -190,7 +190,7 @@ canon check --fix
 | `CAN003` | Incomplete static analysis |
 | `CAN004` | Unused local ignore |
 | `CAN005` | Invalid ignore |
-| `CAN006` | Stale SDK |
+| `CAN006` | Stale generated files |
 
 Use `# canon: ignore[CAN003] -- Agent selected at runtime.` directly above a
 dynamic call. Incomplete paths fail only under `--require-complete`. `--fix`

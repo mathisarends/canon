@@ -33,7 +33,7 @@ FastAPI infers path parameters from braces, simple query values from annotations
 and JSON bodies from Pydantic models. Use `Annotated` with `Query`, `Header`,
 `Cookie` or `Body` for explicit placement. `http.Upload` and `http.Download`
 cover file transfers. `response: http.Response = inject()` lets an HTTP-only
-handler set response headers.
+handler set [response headers](contracts.md#http).
 
 ### Path prefixes
 

@@ -46,22 +46,22 @@ class Events(StreamingResponse):
                         send, event_name(item), adapter.dump_json(item, by_alias=True)
                     )
         except Failure as error:
-            await _failure(send, error.problem, started=started)
+            await _failure(send, error.problem, self.call, started=started)
         except OSError:
             raise
         except Exception:  # noqa: BLE001 -- Unmapped domain errors must not cross the wire.
-            await _failure(send, internal_error(), started=started)
+            await _failure(send, internal_error(), self.call, started=started)
         else:
             await _frame(send, "end", b"null", terminal=True)
 
 
-async def _failure(send: Send, problem: Problem, *, started: bool) -> None:
+async def _failure(send: Send, problem: Problem, call: Call, *, started: bool) -> None:
     if started:
         await _frame(
             send, "error", TypeAdapter(Problem).dump_json(problem), terminal=True
         )
     else:
-        body = response(problem)
+        body = response(problem, call.method)
         await send(
             {
                 "type": "http.response.start",

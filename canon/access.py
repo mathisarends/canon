@@ -35,6 +35,12 @@ class BearerToken:
 
 
 @dataclass(frozen=True, slots=True)
+class Cookie:
+    scheme: str
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
 class Override:
     gate: Gate
     value: object
@@ -51,6 +57,7 @@ class Gate(Access):
         raises: Sequence[Error] = (),
         denied: Error | None = None,
         authenticated: bool = False,
+        cookie: Cookie | None = None,
         expires_at: Callable[[Any], datetime | None] | None = None,
     ) -> None:
         self.fn = fn
@@ -58,6 +65,7 @@ class Gate(Access):
         self.raises = tuple(raises)
         self.denied = denied
         self.authenticated = authenticated
+        self.cookie = cookie
         self.expires_at = expires_at
 
     def __set_name__(self, owner: type, name: str) -> None:
@@ -101,13 +109,19 @@ def gate(
 
 def authenticated(
     *,
+    cookie: Cookie | None = None,
     expires_at: Callable[[Any], datetime | None] | None = None,
     raises: Sequence[Error] = (),
     denied: Error | None = None,
 ) -> Callable[[Callable[..., Any]], Gate]:
     def decorate(fn: Callable[..., Any]) -> Gate:
         return Gate(
-            fn, authenticated=True, expires_at=expires_at, raises=raises, denied=denied
+            fn,
+            authenticated=True,
+            cookie=cookie,
+            expires_at=expires_at,
+            raises=raises,
+            denied=denied,
         )
 
     return decorate

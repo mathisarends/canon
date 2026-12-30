@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 import pytest
 from fastapi import Header
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, Field
 
@@ -21,7 +22,7 @@ from canon import (
     inject,
     public,
 )
-from canon.errors import Conflict
+from canon.errors import Conflict, Error, Unauthenticated
 from canon.integrations import http
 from canon.integrations.fastapi import create_app
 from canon.testing import instance
@@ -194,11 +195,23 @@ def test_fastapi_composes_gate_inputs_and_body() -> None:
     assert method["operationId"] == "projects.create"
     assert [param["name"] for param in method["parameters"]] == ["project_id"]
     assert method["responses"]["409"]["x-canon-errors"] == ["project_name_taken"]
+    assert method["security"] == [{"bearer": []}]
+    assert schema["components"]["securitySchemes"]["bearer"] == {
+        "type": "http",
+        "scheme": "bearer",
+    }
+    assert "security" not in schema["paths"]["/projects"]["get"]
+    assert (
+        "content"
+        not in schema["paths"]["/projects/{project_id}"]["delete"]["responses"]["204"]
+    )
 
 
 def test_rejects_missing_or_denied_identity() -> None:
     with TestClient(create_app(Application(Projects))) as client:
-        assert client.delete("/projects/42").status_code == 401
+        denied = client.delete("/projects/42")
+        assert denied.status_code == 401
+        assert denied.headers["www-authenticate"] == "Bearer"
         result = client.delete("/projects/42", headers={"authorization": "Bearer bob"})
         assert result.status_code == 403
         assert result.json()["code"] == "forbidden"
@@ -219,6 +232,15 @@ def test_http_errors_do_not_expose_exception_text(
     with TestClient(create_app(app)) as client:
         response = client.post("/projects/1", json={"name": name})
         assert response.status_code == status
+        assert response.headers["content-type"] == "application/problem+json"
+        operation = client.get("/openapi.json").json()["paths"][
+            "/projects/{project_id}"
+        ]["post"]
+        assert operation["responses"][str(status)]["content"] == {
+            "application/problem+json": {
+                "schema": {"$ref": "#/components/schemas/Problem"}
+            }
+        }
         assert response.json()["code"] == code
         assert "private details" not in response.text
 
@@ -229,6 +251,8 @@ def test_sse_admission_and_terminal_events() -> None:
         client.headers.update({"Authorization": "Bearer alice"})
         stream = client.get("/watch/2")
         assert "text/event-stream" in stream.headers["content-type"]
+        docs = client.get("/openapi.json").json()["paths"]["/watch/{project_id}"]["get"]
+        assert list(docs["responses"]["200"]["content"]) == ["text/event-stream"]
         assert (
             'event: progress\ndata: {"type":"progress","value":42}\n\n' in stream.text
         )
@@ -243,6 +267,130 @@ def test_sse_admission_and_terminal_events() -> None:
 def test_external_method_is_private_by_default() -> None:
     with pytest.raises(DefinitionError, match="requires=public"):
         create_app(Application(Hidden))
+
+
+def test_media_type_requires_a_raw_response() -> None:
+    class InvalidType(Feature, requires=public):
+        @http.get("/file", media_type="application/pdf")
+        def file(self) -> str:
+            return "text"
+
+    with pytest.raises(DefinitionError, match="Expected a Response"):
+        create_app(Application(InvalidType))
+
+
+class SignInFailed(Exception):
+    pass
+
+
+class MissingCookie(Exception):
+    pass
+
+
+class Cookies(Feature):
+    @authenticated(
+        cookie=http.Cookie("access", "session_id"),
+        raises=[Unauthenticated(MissingCookie)],
+    )
+    def signed_in(self, request: http.Request = inject()) -> Member:
+        if "session_id" not in request.cookies:
+            raise MissingCookie
+        return Member(request.cookies["session_id"])
+
+    @authenticated(cookie=http.Cookie("renew", "refresh_token"))
+    def refreshing(self) -> bool:
+        return True
+
+
+documents = http.prefix("/documents")
+
+
+class Documents(Feature):
+    @documents.get(
+        "/report", media_type="application/pdf", headers=("Content-Disposition",)
+    )
+    @contract(requires=Cookies.signed_in)
+    def report(self) -> http.Response:
+        return http.Response(
+            b"pdf",
+            media_type="application/pdf",
+            headers={"Content-Disposition": "attachment"},
+        )
+
+    @documents.get("/login", status_code=307)
+    @contract(
+        requires=public, raises=[Error(SignInFailed, title="Could not start sign-in")]
+    )
+    def login(self) -> RedirectResponse:
+        return RedirectResponse("/documents/callback")
+
+    @documents.get("/callback", include_in_schema=False)
+    @contract(requires=public)
+    def callback(self) -> HTMLResponse:
+        return HTMLResponse("Done")
+
+    @http.post("/renew")
+    @contract(requires=(Cookies.signed_in & Cookies.refreshing) | Auth.signed_in)
+    def renew(self) -> bool:
+        return True
+
+
+def test_openapi_tracks_downloads_redirects_and_hidden_pages() -> None:
+    with TestClient(create_app(Application(Documents))) as client:
+        denied = client.get("/documents/report")
+        assert denied.status_code == 401
+        assert "www-authenticate" not in denied.headers
+        client.cookies.set("session_id", "alice")
+        assert (
+            client.get("/documents/report").headers["content-type"] == "application/pdf"
+        )
+        assert client.get("/documents/login").text == "Done"
+        paths = client.get("/openapi.json").json()["paths"]
+    assert "/documents/callback" not in paths
+    pdf = paths["/documents/report"]["get"]["responses"]["200"]
+    assert pdf["content"] == {
+        "application/pdf": {"schema": {"type": "string", "format": "binary"}}
+    }
+    assert "Content-Disposition" in pdf["headers"]
+    responses = paths["/documents/login"]["get"]["responses"]
+    assert "content" not in responses["307"]
+    assert responses["307"]["headers"]["Location"]["schema"]["format"] == "uri"
+    assert responses["500"]["description"] == "Could not start sign-in"
+    assert responses["500"]["x-canon-errors"] == ["sign_in_failed"]
+
+
+def test_security_preserves_gate_alternatives_and_per_app_cookie_names() -> None:
+    service = Application(Documents)
+    schema = create_app(service, cookie_names={"access": "local"}).openapi()
+    schemes = schema["components"]["securitySchemes"]
+    assert schemes["access"] == {"type": "apiKey", "in": "cookie", "name": "local"}
+    assert schemes["renew"]["name"] == "refresh_token"
+    assert schema["paths"]["/documents/report"]["get"]["security"] == [{"access": []}]
+    assert schema["paths"]["/renew"]["post"]["security"] == [
+        {"access": [], "renew": []},
+        {"bearer": []},
+    ]
+    assert (
+        create_app(service).openapi()["components"]["securitySchemes"]["access"]["name"]
+        == "session_id"
+    )
+
+
+def test_conflicting_cookie_schemes_never_cache_an_invalid_document() -> None:
+    class AnotherLogin(Feature):
+        @authenticated(cookie=http.Cookie("access", "different"))
+        def user(self) -> bool:
+            return True
+
+        @http.get("/current")
+        @contract(requires=user)
+        def current(self) -> bool:
+            return True
+
+    api = create_app(Application(Documents, AnotherLogin))
+    for _ in range(2):
+        with pytest.raises(DefinitionError, match="Conflicting security scheme access"):
+            api.openapi()
 
 
 def test_path_requires_declared_inputs() -> None:

@@ -16,8 +16,12 @@ class Transport(_Document):
     transport: str
     path: str | None = None
     session: str | None = None
+    handshake_errors: tuple[str, ...] | None = None
     verb: str | None = None
     status_code: int | None = None
+    media_type: str | None = None
+    headers: tuple[str, ...] | None = None
+    include_in_schema: bool | None = None
     name: str | None = None
     description: str | None = None
     offerer: str | None = None

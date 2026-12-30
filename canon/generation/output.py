@@ -17,6 +17,7 @@ _ARTIFACT = re.compile(
     r"transport/(?:(?:__init__|auth|data|http|session|sockets)\.py|"
     r"(?:auth|http|session|sockets|values|webrtc)\.ts))"
     r"|(?:package\.json|tsconfig\.json|pyproject\.toml)"
+    r"|(?:canon|openapi|openrpc|webrtc|mcp)\.json"
 )
 
 

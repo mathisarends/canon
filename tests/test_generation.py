@@ -68,6 +68,70 @@ def test_prune_only_unmodified_obsolete_files(tmp_path: Path) -> None:
     assert readme.read_text(encoding="utf-8") == "Mine"
 
 
+def test_generate_and_check_contracts_alongside_clients(tmp_path: Path) -> None:
+    config = tmp_path / "canon.toml"
+    config.write_text(
+        """
+[applications]
+api = "tests.fixtures.sdk:app"
+
+[generate.web]
+app = "api"
+language = "typescript"
+output = "sdk"
+
+[generate.contracts]
+app = "api"
+formats = ["canon", "openapi", "openrpc"]
+output = "schema"
+""",
+        encoding="utf-8",
+    )
+    cli = ["--config", str(config)]
+    schema = tmp_path / "schema"
+    assert main([*cli, "generate", "--check"]) == 1
+    assert not schema.exists()
+    assert main([*cli, "generate"]) == 0
+    assert (tmp_path / "sdk/client.ts").is_file()
+    assert main([*cli, "generate", "--check"]) == 0
+    for name in ("canon", "openapi", "openrpc"):
+        output = tmp_path / f"{name}.json"
+        assert main([*cli, "export", "api", "--format", name, "-o", str(output)]) == 0
+        assert (schema / output.name).read_bytes() == output.read_bytes()
+    rpc = schema / "openrpc.json"
+    rpc.write_text("changed", encoding="utf-8")
+    assert main([*cli, "generate", "contracts", "--check"]) == 1
+    assert main([*cli, "check", "--select", "sdk"]) == 1
+    assert rpc.read_text(encoding="utf-8") == "changed"
+    assert main([*cli, "generate", "contracts"]) == 0
+    assert main([*cli, "check", "--select", "sdk"]) == 0
+
+
+def test_offline_documents_need_no_application_until_openapi(tmp_path: Path) -> None:
+    config = tmp_path / "canon.toml"
+    contract = tmp_path / "source.json"
+    contract.write_text(export(app).render(), encoding="utf-8")
+    config.write_text(
+        """
+[generate.rpc]
+app = "unavailable:app"
+formats = ["openrpc"]
+output = "schema"
+
+[generate.http]
+app = "unavailable:app"
+formats = ["openapi"]
+output = "http"
+""",
+        encoding="utf-8",
+    )
+    cli = ["--config", str(config), "generate", "--contract", str(contract)]
+    assert main(cli) == 1
+    assert not (tmp_path / "schema").exists()
+    assert main([*cli, "rpc"]) == 0
+    assert (tmp_path / "schema/openrpc.json").is_file()
+
+
 def test_unrelated_or_escaping_paths_are_rejected(tmp_path: Path) -> None:
     target = tmp_path / "user"
     target.mkdir()

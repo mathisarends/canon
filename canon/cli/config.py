@@ -11,13 +11,26 @@ from canon.application import Application
 from canon.model import DefinitionError
 
 
-class Target(BaseModel):
+class _Target(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     app: str
-    language: Literal["python", "typescript"]
     output: Path
+
+
+class Client(_Target):
+    language: Literal["python", "typescript"]
     standalone: bool = False
+
+
+type Format = Literal["canon", "openapi", "openrpc", "webrtc", "mcp"]
+
+
+class Documents(_Target):
+    formats: tuple[Format, ...] = Field(min_length=1)
+
+
+type Target = Client | Documents
 
 
 class Config(BaseModel):
@@ -40,7 +53,9 @@ class Config(BaseModel):
         }
         paths = {target.output.resolve() for target in targets.values()}
         if len(paths) != len(targets):
-            raise DefinitionError("SDK targets must use separate output directories")
+            raise DefinitionError(
+                "Generation targets must use separate output directories"
+            )
         return config.model_copy(update={"generate": targets})
 
     def resolve(self, target: str | None) -> str:

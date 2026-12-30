@@ -3,12 +3,13 @@ import json
 import sys
 from dataclasses import asdict
 
+from canon.application import Application
 from canon.checks import Finding, analyze, fix
 from canon.contracts import Manifest, export
-from canon.generation import generate
 from canon.model import CanonError, DefinitionError
 
 from .config import Config, load
+from .generate import render
 
 _CODES = {"CAN001", "CAN002", "CAN003", "CAN004", "CAN005"}
 _GROUPS = {
@@ -22,9 +23,9 @@ _GROUPS = {
 def check_applications(config: Config, options: argparse.Namespace) -> int:
     targets = options.app if options.app is not None else list(config.applications)
     if options.app is None:
-        for sdk in config.generate.values():
-            if sdk.app not in targets:
-                targets.append(sdk.app)
+        for target in config.generate.values():
+            if target.app not in targets:
+                targets.append(target.app)
     if not targets:
         raise DefinitionError("Configure applications or pass --app module:attribute")
     selected = _select(options.select)
@@ -36,25 +37,20 @@ def check_applications(config: Config, options: argparse.Namespace) -> int:
             if selected.intersection(_CODES):
                 issues.extend(analyze(app))
             if "CAN006" in selected:
-                issues.extend(_drift(config, alias, document))
+                issues.extend(_drift(config, alias, document, app=app))
         except (CanonError, ImportError, ValueError) as error:
             issues.append(Finding("CAN002", alias, str(error)))
     return _report(targets, issues, selected, options=options)
 
 
-def _drift(config: Config, alias: str, document: Manifest) -> list[Finding]:
+def _drift(
+    config: Config, alias: str, document: Manifest, *, app: Application
+) -> list[Finding]:
     findings: list[Finding] = []
     for name, target in config.generate.items():
         if config.resolve(target.app) != config.resolve(alias):
             continue
-        result = generate(
-            document,
-            target.output,
-            language=target.language,
-            standalone=target.standalone,
-            check=True,
-        )
-        for path in result.changed:
+        for path in render(target, document, app, check=True):
             findings.append(
                 Finding("CAN006", name, f"Run canon generate {name}", str(path))
             )

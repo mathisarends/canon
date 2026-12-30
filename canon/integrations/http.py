@@ -1,18 +1,20 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from http import HTTPMethod, HTTPStatus
-from typing import ClassVar
+from typing import ClassVar, TypedDict, Unpack
 
 from fastapi import Request, Response, UploadFile as Upload
 from starlette.responses import FileResponse as Download
 
+from canon.access import Cookie
 from canon.declarations import Binding, Kind
 from canon.model import DefinitionError
 
 from .paths import template
 
 __all__ = [
+    "Cookie",
     "Download",
     "Request",
     "Response",
@@ -27,11 +29,21 @@ __all__ = [
 ]
 
 
+class _Options(TypedDict, total=False):
+    status_code: int
+    media_type: str
+    headers: tuple[str, ...]
+    include_in_schema: bool
+
+
 @dataclass(frozen=True, slots=True)
 class Endpoint(Binding):
     path: str
     verb: HTTPMethod
-    status_code: int
+    status_code: int = HTTPStatus.OK
+    media_type: str | None = field(default=None, kw_only=True)
+    headers: tuple[str, ...] | None = field(default=None, kw_only=True)
+    include_in_schema: bool = field(default=True, kw_only=True)
     context: ClassVar[tuple[type, ...]] = (Request, Response)
 
     def route(self, name: str, inputs: tuple[str, ...]) -> str:
@@ -39,28 +51,34 @@ class Endpoint(Binding):
         return f"{self.verb} {normalized}"
 
 
-def get(path: str, *, status_code: int = HTTPStatus.OK) -> Endpoint:
-    return Endpoint("http", Kind.METHOD, path, HTTPMethod.GET, status_code)
+def get(path: str, **options: Unpack[_Options]) -> Endpoint:
+    return Endpoint("http", Kind.METHOD, path, HTTPMethod.GET, **options)
 
 
-def post(path: str, *, status_code: int = HTTPStatus.OK) -> Endpoint:
-    return Endpoint("http", Kind.METHOD, path, HTTPMethod.POST, status_code)
+def post(path: str, **options: Unpack[_Options]) -> Endpoint:
+    return Endpoint("http", Kind.METHOD, path, HTTPMethod.POST, **options)
 
 
-def put(path: str, *, status_code: int = HTTPStatus.OK) -> Endpoint:
-    return Endpoint("http", Kind.METHOD, path, HTTPMethod.PUT, status_code)
+def put(path: str, **options: Unpack[_Options]) -> Endpoint:
+    return Endpoint("http", Kind.METHOD, path, HTTPMethod.PUT, **options)
 
 
-def patch(path: str, *, status_code: int = HTTPStatus.OK) -> Endpoint:
-    return Endpoint("http", Kind.METHOD, path, HTTPMethod.PATCH, status_code)
+def patch(path: str, **options: Unpack[_Options]) -> Endpoint:
+    return Endpoint("http", Kind.METHOD, path, HTTPMethod.PATCH, **options)
 
 
-def delete(path: str, *, status_code: int = HTTPStatus.OK) -> Endpoint:
-    return Endpoint("http", Kind.METHOD, path, HTTPMethod.DELETE, status_code)
+def delete(path: str, **options: Unpack[_Options]) -> Endpoint:
+    return Endpoint("http", Kind.METHOD, path, HTTPMethod.DELETE, **options)
 
 
-def sse(path: str) -> Endpoint:
-    return Endpoint("sse", Kind.STREAM, path, HTTPMethod.GET, HTTPStatus.OK)
+def sse(path: str, *, include_in_schema: bool = True) -> Endpoint:
+    return Endpoint(
+        "sse",
+        Kind.STREAM,
+        path,
+        HTTPMethod.GET,
+        include_in_schema=include_in_schema,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,23 +88,23 @@ class Prefix:
     def prefix(self, path: str) -> Prefix:
         return Prefix(_join(self.path, path))
 
-    def get(self, path: str = "", *, status_code: int = HTTPStatus.OK) -> Endpoint:
-        return get(self._path(path), status_code=status_code)
+    def get(self, path: str = "", **options: Unpack[_Options]) -> Endpoint:
+        return get(self._path(path), **options)
 
-    def post(self, path: str = "", *, status_code: int = HTTPStatus.OK) -> Endpoint:
-        return post(self._path(path), status_code=status_code)
+    def post(self, path: str = "", **options: Unpack[_Options]) -> Endpoint:
+        return post(self._path(path), **options)
 
-    def put(self, path: str = "", *, status_code: int = HTTPStatus.OK) -> Endpoint:
-        return put(self._path(path), status_code=status_code)
+    def put(self, path: str = "", **options: Unpack[_Options]) -> Endpoint:
+        return put(self._path(path), **options)
 
-    def patch(self, path: str = "", *, status_code: int = HTTPStatus.OK) -> Endpoint:
-        return patch(self._path(path), status_code=status_code)
+    def patch(self, path: str = "", **options: Unpack[_Options]) -> Endpoint:
+        return patch(self._path(path), **options)
 
-    def delete(self, path: str = "", *, status_code: int = HTTPStatus.OK) -> Endpoint:
-        return delete(self._path(path), status_code=status_code)
+    def delete(self, path: str = "", **options: Unpack[_Options]) -> Endpoint:
+        return delete(self._path(path), **options)
 
-    def sse(self, path: str = "") -> Endpoint:
-        return sse(self._path(path))
+    def sse(self, path: str = "", *, include_in_schema: bool = True) -> Endpoint:
+        return sse(self._path(path), include_in_schema=include_in_schema)
 
     def _path(self, path: str) -> str:
         return _join(self.path, path) if path else self.path
