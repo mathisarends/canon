@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketDenialResponse
 
 from canon import Application, DefinitionError, Feature, contract, gate, inject, public
-from canon.contracts import export, project
+from canon.contracts import Manifest, export, project
 from canon.integrations import ws
 from canon.integrations.fastapi import create_app
 from canon.integrations.ws.testing import WebSocketClient
@@ -169,6 +169,41 @@ def test_session_rejects_mixed_access_on_same_path() -> None:
 
     with pytest.raises(DefinitionError, match="Conflicting WebSocket session"):
         _ = Application(Rooms, Unprotected).plan
+
+
+def test_openrpc_projects_handshakes_and_stream_frames_from_saved_manifest() -> None:
+    manifest = export(app)
+    original = manifest.render()
+    document = json.loads(project(Manifest.model_validate_json(original), "openrpc"))
+    assert project(manifest, "openrpc") == project(
+        Manifest.model_validate_json(original), "openrpc"
+    )
+    assert manifest.render() == original
+    servers = {item["url"]: item for item in document["servers"]}
+    assert set(servers) == {"{baseUrl}/browser/{browser_id}", "{baseUrl}/ws"}
+    browser = servers["{baseUrl}/browser/{browser_id}"]
+    assert [error["code"] for error in browser["x-canon-handshake-errors"]] == [
+        "unknown_target"
+    ]
+    methods = {item["name"]: item for item in document["methods"]}
+    assert "project_limit_reached" in methods["browser.fail"]["x-canon-errors"]
+    assert methods["browser.events"]["servers"] == [browser]
+    assert methods["browser.events"]["result"]["schema"] == {"type": "null"}
+    assert methods["browser.events"]["x-canon-event"] == {"type": "integer"}
+    assert "x-canon-event" not in methods["browser.identify"]
+    plain = methods["workspace.projects.messages"]
+    assert plain["servers"] == [servers["{baseUrl}/ws"]]
+    assert plain["x-canon-event"] == {"type": "string"}
+    protocol = document["x-canon-streams"]
+    assert protocol["open"] == "$/open"
+    assert protocol["openMethods"] == ["browser.events"]
+    assert protocol["event"] == "$/event"
+    assert protocol["cancel"] == "$/cancel"
+    assert set(protocol["methods"]) == {
+        "browser.events",
+        "workspace.projects.messages",
+        "workspace.projects.events",
+    }
 
 
 def test_handshake_cannot_use_message_fields() -> None:

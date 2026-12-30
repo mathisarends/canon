@@ -3,10 +3,10 @@ from dataclasses import asdict
 
 from pydantic.json_schema import JsonSchemaValue
 
-from canon.declarations import Kind
 from canon.model import DefinitionError
 
 from .models import Manifest, Operation, Transport
+from .openrpc import openrpc
 
 
 def project(manifest: Manifest, format: str) -> str:
@@ -14,59 +14,11 @@ def project(manifest: Manifest, format: str) -> str:
         case "canon":
             return manifest.render()
         case "openrpc":
-            return _openrpc(manifest)
+            return json.dumps(openrpc(manifest), indent=2) + "\n"
         case "mcp" | "webrtc":
             return _bindings(manifest, format)
         case _:
             raise DefinitionError(f"Unknown projection {format}")
-
-
-def _openrpc(document: Manifest) -> str:
-    methods: list[JsonSchemaValue] = []
-    for operation in document.methods:
-        if operation.kind not in (Kind.METHOD, Kind.STREAM):
-            continue
-        binding = next(
-            (item for item in operation.bindings if item.transport == "ws"), None
-        )
-        if binding is None:
-            continue
-        params = [
-            {"name": item.name, "required": item.required, "schema": item.value}
-            for item in operation.inputs
-            if not binding.session or item.location != "path"
-        ]
-        extra: JsonSchemaValue = {}
-        if binding.session:
-            extra["x-canon-session"] = binding.session
-            extra["x-canon-path"] = binding.path
-            extra["x-canon-path-params"] = {
-                item.name: item.value
-                for item in operation.inputs
-                if item.location == "path"
-            }
-        methods.append(
-            {
-                "name": operation.name,
-                "params": params,
-                "paramStructure": "by-name",
-                "result": {"name": "result", "schema": operation.output},
-                "x-stream": operation.kind == Kind.STREAM,
-                **extra,
-            }
-        )
-    info = {
-        "title": document.application.name,
-        "version": document.application.version or "1",
-    }
-    result = {
-        "openrpc": "1.3.2",
-        "info": info,
-        "methods": methods,
-        "components": {"schemas": document.schemas},
-    }
-    encoded = json.dumps(result, indent=2)
-    return encoded.replace("#/schemas/", "#/components/schemas/") + "\n"
 
 
 def _bindings(document: Manifest, format: str) -> str:
