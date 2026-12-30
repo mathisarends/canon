@@ -71,8 +71,11 @@ class Finished(BaseModel):
     result_name: str = Field(serialization_alias="resultName")
 
 
+projects = http.prefix("/projects")
+
+
 class Projects(Feature, name="workspace.projects", requires=public):
-    @http.post("/projects/{project_id}")
+    @projects.post("/{project_id}")
     @ws.method()
     @contract(raises=[Conflict(ProjectLimitReached, data=Limit)])
     async def create(self, project_id: UUID, body: CreateProject) -> Project:
@@ -91,7 +94,7 @@ class Projects(Feature, name="workspace.projects", requires=public):
     def save_layout(self, layout: Layout) -> Layout:
         return layout
 
-    @http.patch("/projects")
+    @projects.patch()
     def rename(
         self,
         body: Annotated[CreateProject, Body(embed=True, alias="project")],
@@ -119,7 +122,7 @@ class Projects(Feature, name="workspace.projects", requires=public):
     def file(self) -> http.Response:
         return http.Response(b"\xff\x00", media_type="application/octet-stream")
 
-    @http.get("/projects")
+    @projects.get()
     async def list(self) -> list[Project]:
         return []
 

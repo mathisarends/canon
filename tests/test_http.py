@@ -125,6 +125,58 @@ class Background(Worker):
         self.state.append("ran")
 
 
+def test_nested_prefixes_share_paths_without_changing_the_parent() -> None:
+    api = http.prefix("/api/v1")
+    projects = api.prefix("/projects")
+    project = projects.prefix("/{project_id}")
+
+    assert projects.get() == http.get("/api/v1/projects")
+    assert projects.post(status_code=201) == http.post(
+        "/api/v1/projects", status_code=201
+    )
+    assert project.put("/name") == http.put("/api/v1/projects/{project_id}/name")
+    assert project.patch() == http.patch("/api/v1/projects/{project_id}")
+    assert project.delete(status_code=204) == http.delete(
+        "/api/v1/projects/{project_id}", status_code=204
+    )
+    assert project.sse("/events") == http.sse("/api/v1/projects/{project_id}/events")
+    assert api.get("/health") == http.get("/api/v1/health")
+
+
+def test_prefix_preserves_explicit_trailing_slashes() -> None:
+    api = http.prefix("/").prefix("/api/")
+    assert api.get() == http.get("/api/")
+    assert api.get("/projects") == http.get("/api/projects")
+    assert api.prefix("/projects").get("/") == http.get("/api/projects/")
+
+
+@pytest.mark.parametrize("path", ["projects", "//projects", "/projects//items"])
+def test_prefix_rejects_missing_or_repeated_separators(path: str) -> None:
+    with pytest.raises(DefinitionError, match="Invalid HTTP path"):
+        http.prefix(path)
+    with pytest.raises(DefinitionError, match="Invalid HTTP path"):
+        http.prefix("/api").get(path)
+
+
+def test_empty_prefix_is_invalid_at_every_level() -> None:
+    with pytest.raises(DefinitionError, match="Invalid HTTP path"):
+        http.prefix("")
+    with pytest.raises(DefinitionError, match="Invalid HTTP path"):
+        http.prefix("/api").prefix("")
+
+
+def test_prefix_parameters_are_validated_across_the_whole_path() -> None:
+    projects = http.prefix("/projects/{project_id}")
+
+    class Repeated(Feature, requires=public):
+        @projects.get("/{project_id}")
+        def get(self, project_id: int) -> int:
+            return project_id
+
+    with pytest.raises(DefinitionError, match="Repeated path parameter"):
+        create_app(Application(Repeated))
+
+
 def test_fastapi_composes_gate_inputs_and_body() -> None:
     app = Application(Projects, name="workspace")
     with TestClient(create_app(app)) as client:
