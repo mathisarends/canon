@@ -1,8 +1,8 @@
 # Architecture and development
 
 Canon exposes a class-based application API. The CLI, servers, checks and SDK
-generators share the same method definitions. [Smelt](../smelt.yml) enforces
-the package boundaries.
+generators share the same method definitions. [Smelt](../smelt.yml) keeps the
+libraries of the optional extras inside `canon.integrations`.
 
 ## Execution
 

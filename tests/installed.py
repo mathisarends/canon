@@ -8,8 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from canon import Application, Shutdown, Worker, inject
-from canon.contracts import Manifest
-from canon.generation import generate
+from canon.cli import main
 from canon.integrations.logging import Logging
 
 
@@ -46,10 +45,10 @@ def check_core() -> None:
 
 
 def check_assets(contract: Path) -> None:
-    manifest = Manifest.model_validate_json(contract.read_bytes())
     with TemporaryDirectory() as name:
         target = Path(name)
-        generate(manifest, target, language="typescript", standalone=True)
+        args = ["--contract", str(contract), "--output", name, "--standalone"]
+        assert main(["generate", "--language", "typescript", *args]) == 0
         assert (target / "src/transport/http.ts").is_file()
         assert (target / "src/client.ts").is_file()
         assert (target / "package.json").is_file()

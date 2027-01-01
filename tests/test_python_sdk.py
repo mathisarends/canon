@@ -1,5 +1,6 @@
 import asyncio
 import importlib
+import re
 import sys
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -157,7 +158,8 @@ def test_offline_generation_and_drift(tmp_path: Path) -> None:
     assert main(args) == 0
     assert main([*args, "--check"]) == 0
     generated = target / "src" / "browserplane_client" / "client.py"
-    assert "import canon" not in generated.read_text(encoding="utf-8")
+    for source in generated.parent.rglob("*.py"):
+        assert not re.search(r"(from|import) canon\b", source.read_text("utf-8"))
     assert (target / "pyproject.toml").is_file()
     generated.write_text("changed", encoding="utf-8")
     assert main([*args, "--check"]) == 1
