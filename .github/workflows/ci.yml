@@ -17,7 +17,7 @@ jobs:
       - run: pnpm run format:check
       - run: pnpm run test:runtime
       - run: uv sync --locked --all-extras
-      - run: uv run --frozen smelt policy check --active
+      - run: uv run --frozen smelt style sync --check --active
       - run: uv run --frozen smelt extensions check
       - run: uv run --frozen smelt check
       - run: uv run --frozen ruff check

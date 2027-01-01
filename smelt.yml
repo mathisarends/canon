@@ -1,13 +1,13 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.42.0/docs/schema/smelt.schema.json
-version: 5
-extends: [.smelt/base.yml]
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.43.0/docs/schema/smelt.schema.json
+version: 6
+extends: [.smelt/style.yml]
 extensions: [package:smelt-cli/dishka]
-rules:
-  dishka/redundant-provider: on
+
 project:
   source_roots: [.]
   root_packages: [canon, examples]
   test_roots: [tests]
+
 architecture:
   optional_imports:
     default_entries: [canon, canon.cli, canon.__main__]
@@ -79,21 +79,30 @@ architecture:
     cli: [pydantic, uvicorn]
     generation: [pydantic]
     python_transport: [httpx, websockets, pydantic, pydantic_core]
-style:
-  third_party_reexports: [fastapi, starlette]
-  errors: {base: canon.model.CanonError, allow: [TypeError, ValueError]}
+
 docs:
-  markdown: [README.md, "docs/**/*.md", "examples/**/README.md"]
   allow:
-    extend:
-      - docs/architecture.md
-      - docs/clients.md
-      - docs/contracts.md
-      - docs/features.md
-      - docs/observability.md
-      - docs/transports.md
-      - docs/workers.md
-      - examples/README.md
-      - examples/browserplane/README.md
-  prose_budgets:
-    "docs/**/*.md": 650
+    - README.md
+    - AGENTS.md
+    - "**/SKILL.md"
+    - docs/architecture.md
+    - docs/clients.md
+    - docs/contracts.md
+    - docs/features.md
+    - docs/observability.md
+    - docs/transports.md
+    - docs/workers.md
+    - examples/README.md
+    - examples/browserplane/README.md
+  prose_budgets: {"**/README.md": 400, AGENTS.md: 150, "docs/*.md": 650}
+
+rules:
+  api/prefer-facade-import: {third_party: [fastapi, starlette]}
+  architecture/import-cycle: on
+  complexity/inline-constructor-receiver: on
+  dishka/redundant-provider: on
+  docs/excess-instruction-words: {max: 250}
+  modeling/duplicate-str-enum: on
+  modeling/prefer-domain-exception: {base: canon.model.CanonError, allow: [TypeError, ValueError]}
+  typing/prefer-type-statement: on
+  visibility/foreign-private-access: on
