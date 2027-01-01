@@ -269,12 +269,13 @@ def test_external_method_is_private_by_default() -> None:
         create_app(Application(Hidden))
 
 
-def test_media_type_requires_a_raw_response() -> None:
-    class InvalidType(Feature, requires=public):
-        @http.get("/file", media_type="application/pdf")
-        def file(self) -> str:
-            return "text"
+class InvalidType(Feature, requires=public):
+    @http.get("/file", media_type="application/pdf")
+    def file(self) -> str:
+        return "text"
 
+
+def test_media_type_requires_a_raw_response() -> None:
     with pytest.raises(DefinitionError, match="Expected a Response"):
         create_app(Application(InvalidType))
 
@@ -376,17 +377,18 @@ def test_security_preserves_gate_alternatives_and_per_app_cookie_names() -> None
     )
 
 
+class AnotherLogin(Feature):
+    @authenticated(cookie=http.Cookie("access", "different"))
+    def user(self) -> bool:
+        return True
+
+    @http.get("/current")
+    @contract(requires=user)
+    def current(self) -> bool:
+        return True
+
+
 def test_conflicting_cookie_schemes_never_cache_an_invalid_document() -> None:
-    class AnotherLogin(Feature):
-        @authenticated(cookie=http.Cookie("access", "different"))
-        def user(self) -> bool:
-            return True
-
-        @http.get("/current")
-        @contract(requires=user)
-        def current(self) -> bool:
-            return True
-
     api = create_app(Application(Documents, AnotherLogin))
     for _ in range(2):
         with pytest.raises(DefinitionError, match="Conflicting security scheme access"):
