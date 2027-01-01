@@ -1,99 +1,49 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.42.0/docs/schema/smelt.schema.json
-version: 5
-extends: [.smelt/base.yml]
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.43.0/docs/schema/smelt.schema.json
+version: 6
+extends: [.smelt/style.yml]
 extensions: [package:smelt-cli/dishka]
-rules:
-  dishka/redundant-provider: on
+
 project:
   source_roots: [.]
   root_packages: [canon, examples]
   test_roots: [tests]
+
 architecture:
-  optional_imports:
-    default_entries: [canon, canon.cli, canon.__main__]
-    extras:
-      fastapi: {imports: [fastapi, starlette, uvicorn]}
-      database: {imports: [sqlalchemy]}
-      httpx: {imports: [httpx]}
-      mcp: {imports: [fastmcp, mcp]}
-      telemetry: {imports: [opentelemetry]}
-      logging: {imports: [structlog]}
-  composition_root: [examples.browserplane.api, examples.browserplane.runner, examples.browserplane.browser, examples.browserplane.scheduler]
-  layer_root: canon
-  layers:
-    browserplane: [facade, integrations, http, sockets, database, http_client, logging, telemetry, model]
-    model: []
-    methods: [model]
-    wiring: [model, methods]
-    composition: [model, methods, wiring, workers]
-    workers: [model, methods, wiring]
-    integrations: [model, methods, wiring, workers]
-    http: [model, methods, wiring, composition, workers, execution, sockets, webrtc, integrations]
-    sockets: [model, methods, wiring, composition, execution, integrations]
-    webrtc: [model, methods, wiring, composition, execution, sockets, integrations]
-    mcp: [model, methods, wiring, composition, execution, workers]
-    database: [model, wiring]
-    http_client: [model, wiring]
-    logging: [model, wiring]
-    telemetry: [model, wiring]
-    execution: [model, methods, wiring, composition]
-    contracts: [model, methods, wiring, composition]
-    cli: [model, methods, wiring, composition, contracts, http, mcp, analysis, generation]
-    analysis: [model, methods, composition]
-    generation: [model, contracts]
-    python_transport: []
-    facade: [model, methods, wiring, composition]
-  layer_modules:
-    browserplane: [examples]
-    model: [canon.injection, canon.errors, canon.access, canon.declarations, canon.channels, canon.observation, canon.logging]
-    wiring: [canon.di, canon.testing, canon.lifecycle]
-    composition: [canon.application]
-    http: [canon.integrations.http, canon.integrations.fastapi]
-    sockets: [canon.integrations.ws]
-    webrtc: [canon.integrations.webrtc]
-    mcp: [canon.integrations.mcp]
-    database: [canon.integrations.database, canon.integrations.sql]
-    http_client: [canon.integrations.httpx]
-    logging: [canon.integrations.logging]
-    telemetry: [canon.integrations.telemetry]
-    cli: [canon.__main__]
-    analysis: [canon.checks]
-    python_transport: [canon.generation.python.transport]
-    facade: [canon]
+  import_graph: {cycles: [modules]}
+  # The core and headless workers run without any extra.
   third_party:
-    browserplane: [dishka, sqlalchemy, pydantic, pydantic_settings, httpx]
-    model: [pydantic]
-    wiring: [dishka, pydantic]
-    composition: [dishka]
-    workers: [dishka]
-    http: [fastapi, starlette, pydantic, dishka]
-    sockets: [fastapi, starlette, pydantic, dishka]
-    webrtc: [fastapi, starlette, pydantic, dishka]
-    mcp: [fastmcp, mcp, pydantic]
-    database: [dishka, sqlalchemy]
-    http_client: [httpx, dishka]
-    logging: [dishka, pydantic, structlog]
-    telemetry: [dishka, opentelemetry]
-    execution: [dishka, pydantic]
-    contracts: [pydantic]
-    cli: [pydantic, uvicorn]
-    generation: [pydantic]
-    python_transport: [httpx, websockets, pydantic, pydantic_core]
-style:
-  third_party_reexports: [fastapi, starlette]
-  errors: {base: canon.model.CanonError, allow: [TypeError, ValueError]}
+    canon.integrations: [fastapi, starlette, fastmcp, mcp, sqlalchemy, opentelemetry, structlog]
+    examples: [sqlalchemy]
+  # Workers and MCP servers install no FastAPI. CI has every extra and would miss it.
+  optional_imports:
+    extras:
+      fastapi:
+        entries: [canon.integrations.database, canon.integrations.httpx, canon.integrations.mcp, canon.integrations.telemetry]
+        imports: [fastapi, starlette]
+
 docs:
-  markdown: [README.md, "docs/**/*.md", "examples/**/README.md"]
   allow:
-    extend:
-      - docs/architecture.md
-      - docs/clients.md
-      - docs/contracts.md
-      - docs/features.md
-      - docs/observability.md
-      - docs/transports.md
-      - docs/workers.md
-      - examples/README.md
-      - examples/browserplane/README.md
-  prose_budgets:
-    "docs/**/*.md": 650
+    - README.md
+    - AGENTS.md
+    - "**/SKILL.md"
+    - docs/architecture.md
+    - docs/clients.md
+    - docs/contracts.md
+    - docs/features.md
+    - docs/observability.md
+    - docs/transports.md
+    - docs/workers.md
+    - examples/README.md
+    - examples/browserplane/README.md
+  prose_budgets: {"**/README.md": 400, AGENTS.md: 150, "docs/*.md": 650}
+
+rules:
+  api/prefer-facade-import: {third_party: [fastapi, starlette]}
+  architecture/import-cycle: on
+  complexity/inline-constructor-receiver: on
+  dishka/redundant-provider: on
+  docs/excess-instruction-words: {max: 250}
+  modeling/duplicate-str-enum: on
+  modeling/prefer-domain-exception: {base: canon.model.CanonError, allow: [TypeError, ValueError]}
+  typing/prefer-type-statement: on
+  visibility/foreign-private-access: on

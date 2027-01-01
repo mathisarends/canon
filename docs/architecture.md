@@ -1,8 +1,8 @@
 # Architecture and development
 
 Canon exposes a class-based application API. The CLI, servers, checks and SDK
-generators share the same method definitions. [Smelt](../smelt.yml) enforces
-the package boundaries.
+generators share the same method definitions. [Smelt](../smelt.yml) keeps the
+libraries of the optional extras inside `canon.integrations`.
 
 ## Execution
 
@@ -42,7 +42,7 @@ Use Python 3.14, Node 24, pnpm and uv. See [the working agreement](../AGENTS.md)
 uv sync --locked --all-extras
 pnpm install --frozen-lockfile
 uv run --frozen pre-commit install --config .pre-commit-config.yml
-uv run --frozen smelt policy check --active
+uv run --frozen smelt style sync --check --active
 uv run --frozen smelt check
 uv run --frozen ruff check
 uv run --frozen ruff format --check

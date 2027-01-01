@@ -96,14 +96,17 @@ def test_gate_values_keep_their_own_lifetime_across_transports() -> None:
         assert calls.call(Ordinary.read, number=8) == 8
 
 
-def test_session_service_cannot_capture_a_per_call_gate_value() -> None:
-    class Invalid(Feature, requires=Access.enter):
-        @ws.method()
-        def unsafe(self, feed: Feed = inject()) -> int:
-            return feed.room.number
+class CapturesGateValue(Feature, requires=Access.enter):
+    @ws.method()
+    def unsafe(self, feed: Feed = inject()) -> int:
+        return feed.room.number
 
+
+def test_session_service_cannot_capture_a_per_call_gate_value() -> None:
     with pytest.raises(DefinitionError, match="Unavailable on this access path"):
-        _ = Application(Rooms, Invalid, Resources(), instance(Log, Log())).plan
+        _ = Application(
+            Rooms, CapturesGateValue, Resources(), instance(Log, Log())
+        ).plan
 
 
 def test_handshake_and_session_lifetimes() -> None:
